@@ -97,7 +97,7 @@ async function missingSitePhotos(today: Date) {
 async function overdueAlerts(today: Date) {
   const stores = await prisma.store.findMany({
     where: { ...ACTIVE, modules: { some: { status: { not: "COMPLETED" }, plannedEnd: { lt: today } } } },
-    select: { id: true, name: true, ownerId: true, state: true, modules: { select: { id: true, moduleType: true, status: true, approvalStatus: true, details: true, plannedEnd: true } } },
+    select: { id: true, name: true, ownerId: true, state: true, modules: { select: { id: true, moduleType: true, status: true, approvalStatus: true, details: true, plannedEnd: true, assigneeId: true } } },
   });
   const templates = await prisma.moduleTemplate.findMany({ select: { moduleType: true, displayName: true, editTeams: true } });
   const names = Object.fromEntries(templates.map((t) => [t.moduleType, t.displayName]));
@@ -113,7 +113,8 @@ async function overdueAlerts(today: Date) {
     for (const { store, m } of overdue) {
       const days = daysOverdue(m.plannedEnd, m.status, today);
       const teams = templates.find((t) => t.moduleType === m.moduleType)?.editTeams ?? ["STORE_OWNER"];
-      await notifyUsers(tx, await teamRecipients(tx, store, teams), {
+      // The step's team and its responsible person (who may be outside the team).
+      await notifyUsers(tx, [...(await teamRecipients(tx, store, teams)), ...(m.assigneeId ? [m.assigneeId] : [])], {
         type: "module_overdue",
         message: `Delay alert — ${store.name}: ${names[m.moduleType] ?? m.moduleType} is ${days} day${days === 1 ? "" : "s"} overdue (planned end ${formatDate(formatDateOnly(m.plannedEnd as Date))}).`,
         storeId: store.id,

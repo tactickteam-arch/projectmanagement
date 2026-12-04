@@ -10,8 +10,9 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
-import type { ApprovalStatus, ModuleStatus, Prisma } from "../src/generated/prisma/client";
+import type { ApprovalStatus, Floor, ModuleStatus, Prisma } from "../src/generated/prisma/client";
 import { addDays, formatDateOnly, todayInIndia } from "../src/lib/dates";
+import { legacyFloor } from "../src/lib/floors";
 import { createPrismaClient } from "../src/lib/prisma-factory";
 import { defaultExpectedKey, planFrom, rolloutTarget } from "../src/lib/scheduling";
 import { acRequirement, requiredLoadKw, THREE_PHASE } from "../src/lib/sop-rules";
@@ -158,7 +159,7 @@ function demoValues(moduleType: string, c: Ctx): Record<string, unknown> {
 
 type StoreSeed = {
   code: string; name: string; state: string; city: string; area: string; pincode: string; lat: number; lng: number;
-  storeType: "OWN" | "FRANCHISE"; carpetAreaSqft: number; floor: "GROUND" | "FIRST" | "OTHER"; owner: UserKey; rent: number;
+  storeType: "OWN" | "FRANCHISE"; carpetAreaSqft: number; floors: Floor[]; floorOther?: string; owner: UserKey; rent: number;
   createdDaysAgo: number;
   /** Days ago RK accepted the key handover (Day 0). */
   handoverDaysAgo: number | null;
@@ -186,7 +187,7 @@ const TRACKS_DONE: Partial<Record<string, ModuleSeed>> = {
 const STORES: StoreSeed[] = [
   {
     code: "SGM-KA-BLR-0001", name: "Demo Store – Jayanagar", state: "KA", city: "Bengaluru", area: "Jayanagar 4th Block", pincode: "560011",
-    lat: 12.925, lng: 77.5938, storeType: "OWN", carpetAreaSqft: 1500, floor: "GROUND", owner: "arjun", rent: 165_000, createdDaysAgo: 80, handoverDaysAgo: 18,
+    lat: 12.925, lng: 77.5938, storeType: "OWN", carpetAreaSqft: 1500, floors: ["GROUND", "FIRST"], owner: "arjun", rent: 165_000, createdDaysAgo: 80, handoverDaysAgo: 18,
     modules: {
       ...UP_TO_KEYS(18),
       SITE_FURNITURE: done(),
@@ -210,7 +211,7 @@ const STORES: StoreSeed[] = [
   },
   {
     code: "SGM-TN-CHE-0002", name: "Demo Store – T. Nagar", state: "TN", city: "Chennai", area: "T. Nagar", pincode: "600017",
-    lat: 13.0418, lng: 80.2341, storeType: "FRANCHISE", carpetAreaSqft: 1200, floor: "GROUND", owner: "meera", rent: 140_000, createdDaysAgo: 30, handoverDaysAgo: null, expectedInDays: 24,
+    lat: 13.0418, lng: 80.2341, storeType: "FRANCHISE", carpetAreaSqft: 1200, floors: ["GROUND"], owner: "meera", rent: 140_000, createdDaysAgo: 30, handoverDaysAgo: null, expectedInDays: 24,
     modules: {
       LOCATION_FILING: done(),
       LANDLORD_CHECK: done(),
@@ -221,17 +222,17 @@ const STORES: StoreSeed[] = [
   },
   {
     code: "SGM-TG-HYD-0003", name: "Demo Store – Kukatpally", state: "TG", city: "Hyderabad", area: "Kukatpally", pincode: "500072",
-    lat: 17.4849, lng: 78.4138, storeType: "FRANCHISE", carpetAreaSqft: 1100, floor: "FIRST", owner: "meera", rent: 120_000, createdDaysAgo: 95, handoverDaysAgo: 34,
+    lat: 17.4849, lng: 78.4138, storeType: "FRANCHISE", carpetAreaSqft: 1100, floors: ["FIRST", "OTHER"], floorOther: "Mezzanine (stock room)", owner: "meera", rent: 120_000, createdDaysAgo: 95, handoverDaysAgo: 34,
     modules: { ...UP_TO_KEYS(34), ...SITE_DONE, ...TRACKS_DONE },
   },
   {
     code: "SGM-MH-PUN-0004", name: "Demo Store – Kothrud", state: "MH", city: "Pune", area: "Kothrud", pincode: "411038",
-    lat: 18.5074, lng: 73.8077, storeType: "OWN", carpetAreaSqft: 1300, floor: "GROUND", owner: "rahul", rent: 130_000, createdDaysAgo: 100, handoverDaysAgo: 40,
+    lat: 18.5074, lng: 73.8077, storeType: "OWN", carpetAreaSqft: 1300, floors: ["GROUND"], owner: "rahul", rent: 130_000, createdDaysAgo: 100, handoverDaysAgo: 40,
     modules: { ...UP_TO_KEYS(40), ...SITE_DONE, ...TRACKS_DONE, SOFT_LAUNCH: done({ completedDaysAgo: 4, details: { softLaunchDate: ymd(d(-5)), day1Sales: 420_000 } }) },
   },
   {
     code: "SGM-KL-KOC-0005", name: "Demo Store – Edappally", state: "KL", city: "Kochi", area: "Edappally", pincode: "682024",
-    lat: 10.0261, lng: 76.3083, storeType: "OWN", carpetAreaSqft: 900, floor: "GROUND", owner: "arjun", rent: 85_000, createdDaysAgo: 21, handoverDaysAgo: null, expectedInDays: 35,
+    lat: 10.0261, lng: 76.3083, storeType: "OWN", carpetAreaSqft: 900, floors: ["GROUND"], owner: "arjun", rent: 85_000, createdDaysAgo: 21, handoverDaysAgo: null, expectedInDays: 35,
     modules: {
       LOCATION_FILING: done(),
       LANDLORD_CHECK: {
@@ -249,12 +250,12 @@ const STORES: StoreSeed[] = [
   },
   {
     code: "SGM-WB-KOL-0006", name: "Demo Store – Salt Lake", state: "WB", city: "Kolkata", area: "Salt Lake Sector V", pincode: "700091",
-    lat: 22.5726, lng: 88.4339, storeType: "FRANCHISE", carpetAreaSqft: 1000, floor: "GROUND", owner: "fatima", rent: 120_000, createdDaysAgo: 52, handoverDaysAgo: 1,
+    lat: 22.5726, lng: 88.4339, storeType: "FRANCHISE", carpetAreaSqft: 1000, floors: ["GROUND"], owner: "fatima", rent: 120_000, createdDaysAgo: 52, handoverDaysAgo: 1,
     modules: { ...UP_TO_KEYS(1), LEGAL_STATUTORY: working({ actualStart: d(-14), ticked: ["agreementSigned", "seLicence", "gstRegistration"] }) },
   },
   {
     code: "SGM-GJ-AMD-0007", name: "Demo Store – Vastrapur", state: "GJ", city: "Ahmedabad", area: "Vastrapur", pincode: "380015",
-    lat: 23.0395, lng: 72.5293, storeType: "OWN", carpetAreaSqft: 1400, floor: "GROUND", owner: "rahul", rent: 130_000, createdDaysAgo: 50, handoverDaysAgo: null, expectedInDays: -1,
+    lat: 23.0395, lng: 72.5293, storeType: "OWN", carpetAreaSqft: 1400, floors: ["GROUND"], owner: "rahul", rent: 130_000, createdDaysAgo: 50, handoverDaysAgo: null, expectedInDays: -1,
     modules: {
       ...UP_TO_KEYS(-1),
       SIGN_BOARD: done({ vendorName: "Demo Signage Co.", actualEnd: d(-9) }),
@@ -265,12 +266,12 @@ const STORES: StoreSeed[] = [
   },
   {
     code: "SGM-UP-LKO-0008", name: "Demo Store – Gomti Nagar", state: "UP", city: "Lucknow", area: "Gomti Nagar", pincode: "226010",
-    lat: 26.8467, lng: 80.9462, storeType: "OWN", carpetAreaSqft: 1100, floor: "FIRST", owner: "arjun", rent: 95_000, createdDaysAgo: 6, handoverDaysAgo: null, expectedInDays: 45,
+    lat: 26.8467, lng: 80.9462, storeType: "OWN", carpetAreaSqft: 1100, floors: ["FIRST"], owner: "arjun", rent: 95_000, createdDaysAgo: 6, handoverDaysAgo: null, expectedInDays: 45,
     modules: { LOCATION_FILING: pending({ completedDaysAgo: 1, actualStart: d(-5) }), INTERIORS_QUOTE: working({ actualStart: d(-3) }) },
   },
   {
     code: "SGM-TN-CHE-0009", name: "Demo Store – Anna Nagar", state: "TN", city: "Chennai", area: "Anna Nagar", pincode: "600040",
-    lat: 13.085, lng: 80.2101, storeType: "OWN", carpetAreaSqft: 800, floor: "GROUND", owner: "meera", rent: 90_000, createdDaysAgo: 44, handoverDaysAgo: null, expectedInDays: 6,
+    lat: 13.085, lng: 80.2101, storeType: "OWN", carpetAreaSqft: 800, floors: ["GROUND"], owner: "meera", rent: 90_000, createdDaysAgo: 44, handoverDaysAgo: null, expectedInDays: 6,
     modules: {
       LOCATION_FILING: done(),
       LANDLORD_CHECK: done(),
@@ -335,7 +336,7 @@ async function main() {
       data: {
         storeCode: s.code, name: s.name, state: s.state, city: s.city, area: s.area, pincode: s.pincode,
         address: `Demo address, ${s.area}, ${s.city} ${s.pincode}`, lat: s.lat, lng: s.lng, storeType: s.storeType,
-        carpetAreaSqft: s.carpetAreaSqft, floor: s.floor, ownerId: ids[s.owner], keyHandoverDate: handover, expectedKeyDate: expected,
+        carpetAreaSqft: s.carpetAreaSqft, floors: s.floors, floorOther: s.floorOther ?? null, floor: legacyFloor(s.floors), ownerId: ids[s.owner], keyHandoverDate: handover, expectedKeyDate: expected,
         preKeyNotifiedFor: s.expectedInDays !== undefined && s.expectedInDays <= 7 ? null : handover ? expected : null,
         targetLaunchDate: handover ? addDays(handover, 35) : rolloutTarget(createdDay),
         actualLaunchDate: launched ? new Date(`${launched}T00:00:00Z`) : null,
@@ -382,7 +383,7 @@ async function main() {
           blockerReason: m.blockerReason ?? null, plannedStart: p?.plannedStart ?? null, plannedEnd: p?.plannedEnd ?? null,
           actualStart: actualStart ?? (m.status !== "NOT_STARTED" ? d(-3) : null), actualEnd: actualEnd ?? null, vendorName: m.vendorName ?? null,
           estCost: m.estCost ?? null, actualCost: m.actualCost ?? null, details: details as Prisma.InputJsonObject,
-          completedAt, updatedById: ids[editorKey],
+          completedAt, updatedById: ids[editorKey], assigneeId: ids[editorKey],
         },
       });
 

@@ -1,4 +1,5 @@
 import { ACTION_LABELS } from "@/lib/activity";
+import { floorLabel } from "@/lib/floors";
 import { formatDateTime } from "@/lib/format";
 import { OVERALL_STATUS_LABELS, MODULE_STATUS_LABELS } from "@/lib/status";
 
@@ -29,12 +30,26 @@ const FIELD_LABELS: Record<string, string> = {
   actualLaunchDate: "soft launch date",
   keyHandoverDate: "keys received (Day 0)",
   overallStatus: "overall status",
+  name: "name",
+  address: "address",
+  area: "area",
+  pincode: "PIN code",
+  lat: "map pin latitude",
+  lng: "map pin longitude",
+  floors: "floor(s)",
+  floorOther: "other floor",
+  floor: "floor",
+  carpetAreaSqft: "carpet area (sq ft)",
+  frontageFt: "frontage (ft)",
+  expectedKeyDate: "expected key date",
 };
 
 function fmt(key: string, v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
   if (key === "overallStatus") return OVERALL_STATUS_LABELS[v as keyof typeof OVERALL_STATUS_LABELS] ?? "Location filing";
   if (key === "status") return MODULE_STATUS_LABELS[v as keyof typeof MODULE_STATUS_LABELS] ?? String(v);
+  if (key === "floors" && Array.isArray(v)) return v.length ? v.map((f) => floorLabel(f)).join(", ") : "—";
+  if (key === "floor") return floorLabel(v as Parameters<typeof floorLabel>[0]);
   if (typeof v === "object") return "updated";
   return String(v).slice(0, 80);
 }
@@ -63,6 +78,9 @@ function describe(e: Entry, moduleNames: Record<string, string>): string {
   if (e.action === "attachment.added" || e.action === "attachment.removed") {
     const v = e.action === "attachment.added" ? nv : ov;
     return `${base}${mod ? ` · ${mod}` : ""} — ${String(v.fileName ?? "")}`;
+  }
+  if (e.action === "module.assigned") {
+    return `${base}${mod ? ` · ${mod}` : ""}: ${String(ov.responsible ?? "Not assigned")} → ${String(nv.responsible ?? "Not assigned")}`;
   }
   if (e.action === "comment.added") return `${base}${mod ? ` on ${mod}` : ""} — “${String(nv.text ?? "")}”`;
   if (e.action === "key_handover.recorded") return `${base} — ${String(nv.keyHandoverDate ?? "")}, received by ${String(nv.receivedBy ?? "")}`;

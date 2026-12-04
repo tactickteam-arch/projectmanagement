@@ -1,7 +1,6 @@
 "use client";
 
-import { Loader2, LocateFixed } from "lucide-react";
-import dynamic from "next/dynamic";
+import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -11,53 +10,47 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import type { Floor } from "@/generated/prisma/enums";
 import { api, ApiError } from "@/lib/client-api";
 import { INDIA_STATES } from "@/lib/india-states";
-
-const MapPicker = dynamic(() => import("./map-picker"), { ssr: false, loading: () => <div className="h-72 animate-pulse rounded-md border bg-muted" /> });
+import { FloorPicker, OTHER_FLOOR_ERROR } from "./floor-picker";
+import { LocationPin, PincodeInput, PincodeStatus, useStoreLocation } from "./store-location";
 
 export function CreateStoreForm({ owners }: { owners: { id: string; name: string; email: string }[] | null }) {
   const router = useRouter();
-  const [state, setState] = useState("");
+  const loc = useStoreLocation({ state: "", city: "", area: "", pincode: "", lat: null, lng: null });
   const [storeType, setStoreType] = useState("");
-  const [floor, setFloor] = useState("");
+  const [floors, setFloors] = useState<Floor[]>([]);
+  const [floorOther, setFloorOther] = useState("");
   const [ownerId, setOwnerId] = useState("");
-  const [lat, setLat] = useState<number | null>(null);
-  const [lng, setLng] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
-
-  function useMyLocation() {
-    if (!navigator.geolocation) return toast.error("Location is not available on this device");
-    navigator.geolocation.getCurrentPosition(
-      (p) => {
-        setLat(Number(p.coords.latitude.toFixed(6)));
-        setLng(Number(p.coords.longitude.toFixed(6)));
-      },
-      () => toast.error("Could not get your location. Tap the map instead."),
-      { enableHighAccuracy: true, timeout: 10000 },
-    );
-  }
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const s = (k: string) => (f.get(k) as string | null)?.trim() || null;
+    if (floors.includes("OTHER") && !floorOther.trim()) {
+      setErrors({ floorOther: OTHER_FLOOR_ERROR });
+      toast.error(OTHER_FLOOR_ERROR);
+      return;
+    }
     setBusy(true);
     setErrors({});
     try {
       const res = await api<{ id: string; storeCode: string }>("/api/stores", {
         body: {
           name: s("name") ?? "",
-          state,
-          city: s("city") ?? "",
-          area: s("area"),
-          pincode: s("pincode"),
+          state: loc.state,
+          city: loc.city.trim(),
+          area: loc.area.trim() || null,
+          pincode: loc.pincode || null,
           address: s("address"),
-          lat,
-          lng,
+          lat: loc.pin?.lat ?? null,
+          lng: loc.pin?.lng ?? null,
           storeType: storeType || null,
-          floor: floor || null,
+          floors,
+          floorOther: floors.includes("OTHER") ? floorOther.trim() : null,
           carpetAreaSqft: s("carpetAreaSqft") ? Number(s("carpetAreaSqft")) : null,
           targetLaunchDate: s("targetLaunchDate"),
           ...(owners ? { ownerId: ownerId || undefined } : {}),
@@ -109,9 +102,15 @@ export function CreateStoreForm({ owners }: { owners: { id: string; name: string
               {err("ownerId")}
             </div>
           )}
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="pincode">PIN code</Label>
+            <PincodeInput loc={loc} invalid={!!errors.pincode} />
+            {err("pincode")}
+            <PincodeStatus loc={loc} />
+          </div>
           <div className="space-y-1.5">
             <Label>State / UT *</Label>
-            <Select value={state} onValueChange={setState}>
+            <Select value={loc.state} onValueChange={loc.setState}>
               <SelectTrigger className="w-full">
                 <SelectValue placeholder="Choose state" />
               </SelectTrigger>
@@ -126,18 +125,14 @@ export function CreateStoreForm({ owners }: { owners: { id: string; name: string
             {err("state")}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="city">City *</Label>
-            <Input id="city" name="city" required />
+            <Label htmlFor="city">City / District *</Label>
+            <Input id="city" name="city" required value={loc.city} onChange={(e) => loc.setCity(e.target.value)} />
             {err("city")}
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="area">Area / locality</Label>
-            <Input id="area" name="area" />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="pincode">PIN code</Label>
-            <Input id="pincode" name="pincode" inputMode="numeric" maxLength={6} pattern="\d{6}" />
-            {err("pincode")}
+            <Input id="area" name="area" value={loc.area} onChange={(e) => loc.setArea(e.target.value)} />
+            {err("area")}
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="address">Full address</Label>
@@ -156,24 +151,14 @@ export function CreateStoreForm({ owners }: { owners: { id: string; name: string
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label>Floor</Label>
-            <Select value={floor} onValueChange={setFloor}>
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Choose" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="GROUND">Ground</SelectItem>
-                <SelectItem value="FIRST">First</SelectItem>
-                <SelectItem value="OTHER">Other</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-1.5">
             <Label htmlFor="carpet">Carpet area (sq ft) — store size</Label>
             <Input id="carpet" name="carpetAreaSqft" type="number" min={1} inputMode="numeric" />
             {err("carpetAreaSqft")}
           </div>
-          <div className="space-y-1.5">
+          <div className="sm:col-span-2">
+            <FloorPicker value={floors} onChange={setFloors} other={floorOther} onOtherChange={setFloorOther} error={errors.floors} otherError={errors.floorOther} />
+          </div>
+          <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="tl">Target launch date</Label>
             <Input id="tl" name="targetLaunchDate" type="date" />
             <p className="text-xs text-muted-foreground">Optional — defaults to 13 weeks from today, then Day 0 + 35 days once the keys are received.</p>
@@ -184,23 +169,10 @@ export function CreateStoreForm({ owners }: { owners: { id: string; name: string
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Location pin</CardTitle>
-            <CardDescription>Tap the map to drop the pin, or use your current location on site.</CardDescription>
+            <CardDescription>The PIN code places the pin near the store. Drag it, or tap the map, to mark the exact store — or use your current location on site.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <MapPicker
-              lat={lat}
-              lng={lng}
-              onPick={(a, b) => {
-                setLat(a);
-                setLng(b);
-              }}
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="text-muted-foreground tabular-nums">{lat !== null && lng !== null ? `${lat}, ${lng}` : "No pin yet"}</span>
-              <Button type="button" variant="outline" size="sm" onClick={useMyLocation}>
-                <LocateFixed className="size-4" /> Use my location
-              </Button>
-            </div>
+            <LocationPin loc={loc} />
             {err("lat")}
             {err("lng")}
           </CardContent>

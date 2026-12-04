@@ -10,7 +10,8 @@ import { canViewStore, type AccessSubject } from "./access";
  * (`approverTeam`, e.g. Boss + CEO, RK, Accounts). SuperAdmin (HQ) can do both on every step.
  */
 type StoreRef = { ownerId: string; state: string };
-type StepRef = { editTeams: readonly string[]; approverTeam: string | null };
+/** assigneeId: the step's responsible person at this store, who may fill it in too. */
+type StepRef = { editTeams: readonly string[]; approverTeam: string | null; assigneeId?: string | null };
 
 const inTeams = (u: AccessSubject, teams: readonly string[]) => (u.teams ?? []).some((t) => teams.includes(t));
 
@@ -20,12 +21,20 @@ export const can = {
   createStore: (u: AccessSubject) => u.role === "SUPER_ADMIN" || (u.role !== "STORE_OWNER" && inTeams(u, [STORE_CREATOR])),
   editStoreMaster: (u: AccessSubject, s: StoreRef) =>
     u.role === "SUPER_ADMIN" || (u.role === "STORE_OWNER" && s.ownerId === u.id),
-  /** Fill in a step: SuperAdmin; the store owner on owner steps; members of the step's teams. */
+  /** Fill in a step: SuperAdmin; the store owner on owner steps; members of the step's teams; and
+   * the person responsible for the step at this store (decided after the 1 Dec 2026 demo). */
   editModule: (u: AccessSubject, s: StoreRef, step: StepRef) => {
     if (u.role === "SUPER_ADMIN") return true;
-    if (u.role === "STORE_OWNER") return s.ownerId === u.id && step.editTeams.includes(STORE_OWNER_TEAM);
-    return canViewStore(u, s) && inTeams(u, step.editTeams);
+    const assigned = !!step.assigneeId && step.assigneeId === u.id;
+    if (u.role === "STORE_OWNER") return s.ownerId === u.id && (step.editTeams.includes(STORE_OWNER_TEAM) || assigned);
+    return canViewStore(u, s) && (inTeams(u, step.editTeams) || assigned);
   },
+  /** Choose the responsible person of a store's steps: HQ, the regional manager of the store's state,
+   * and the people who create stores (Manju and RK). */
+  assignSteps: (u: AccessSubject, s: StoreRef) =>
+    u.role === "SUPER_ADMIN" ||
+    (u.role === "REGIONAL_MANAGER" && canViewStore(u, s)) ||
+    (u.role === "TEAM_MEMBER" && canViewStore(u, s) && inTeams(u, [STORE_CREATOR])),
   /** Approve or reject a step: SuperAdmin, or a member of the step's approver team. */
   approveModule: (u: AccessSubject, s: StoreRef, step: StepRef) => {
     if (u.role === "SUPER_ADMIN") return true;

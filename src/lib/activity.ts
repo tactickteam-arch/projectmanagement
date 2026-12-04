@@ -67,6 +67,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "module.approved": "Approved step",
   "module.rejected": "Sent step back",
   "module.after_approval": "Recorded after approval",
+  "module.assigned": "Changed responsible person",
   "attachment.added": "Uploaded a file",
   "attachment.removed": "Removed a file",
   "comment.added": "Commented",

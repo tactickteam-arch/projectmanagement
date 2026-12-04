@@ -46,6 +46,8 @@ Production mode: `npm run build && npm start`. To sign in from a phone on the sa
 
 **Upgrading an existing database to SOP v2:** run `npm run db:migrate` (adds the expected key date) and then `npm run db:sync-steps` (adds the new steps to every store and retires the old ones).
 
+**Upgrading to responsible person, TAT and floors (4 Dec 2026):** run `npm run db:migrate` (adds `store_modules.assignee_id`, `stores.floors` / `floor_other` and the Second Floor value, and copies each store's single floor into the new list), then `npm run db:sync-steps`, then `npm run db:assign-steps` to see who each existing step would go to and `npm run db:assign-steps -- --apply` to save it. It fills only steps with nobody responsible: open steps get the one person who can do them, completed steps the team member who last updated them. The rest are chosen on each store's Responsibility & TAT tab.
+
 **Earlier upgrade to the launch flow (17 Nov):**
 1. Run `npm run db:migrate`. This adds teams, `edit_teams` and `approver_team`, and renames Store Location to Location filing.
 2. Run `npm run db:sync-steps`. This adds the new steps to every store, retires the old module types and recomputes statuses.
@@ -105,6 +107,10 @@ Re-running `npm run db:seed` resets the demo data.
 - **Site photos** tab: from the keys to launch, Manju (right "Posts daily site photos") and each department post the day's photos; a store with none the day before is flagged
 - **Design versions**: store layout and sign board keep every version; the design approver (Sumanth) approves the final one, which locks it
 - **Timeline**: all 21 steps, planned vs actual, with today, keys and target launch
+- **Responsibility & TAT** (4 Dec): every step has a responsible person (chosen by HQ, the Regional Manager or a store creator) and shows who it is pending from, start, due and completion dates, status and TAT (completion − start; days so far while open; "Not Started"). On the store's tab, the step page, the launch-flow cards, My tasks and the delays report
+- **Activity report** (4 Dec): every step of every store with filters (pending, overdue, completed, not started; person; store; state), each person's performance (on time, late, average TAT, pending with them) and an Excel export (Activities + People sheets); one store's report from its Responsibility & TAT tab
+- **Floors** (4 Dec): Ground, First, Second and Other (with a description), any combination, on Add and Edit store, the store page and the store export
+- **PIN code lookup** (4 Dec): a 6-digit PIN code fills State, City and Area (only empty fields) from India Post and moves the map pin to the PIN code's area via OpenStreetMap; the pin can be dragged to the exact store; Add and Edit store
 - Interiors cost vs the approved quotation; RK is alerted the first time it goes over
 - E-mail copy of every alert (Resend), once `RESEND_API_KEY` and `EMAIL_FROM` are set
 - Add to Home screen (web app manifest and icons)
@@ -120,14 +126,17 @@ Re-running `npm run db:seed` resets the demo data.
 - The database is Supabase Seoul; pages take about 1–2 s from India. The pooler sometimes drops idle connections; queries now time out after 20 s instead of hanging, and a reload fixes it.
 - The daily overdue check runs on the first page load of the day (no scheduler locally).
 - Demo photos are generated images labelled "Sample photo".
+- PIN code lookup uses two free public services (India Post's PIN code directory and OpenStreetMap Nominatim, max one request a second, answers cached a day). If they are down, the form says so and the address and pin are filled in by hand.
 
 ## Checks
 
 ```bash
-npm test          # 86 unit tests (SOP rules, status, step rules, scheduling, access, store codes)
+npm test          # 111 unit tests (SOP rules, status, step rules, scheduling, access, store codes, TAT, responsibility, floors, PIN code)
 npm run typecheck
 npm run lint
 ```
+
+End-to-end on 4 Dec: 76 checks over the real API and a throwaway local database (`npx prisma dev`), all passed: PIN code lookup (found, not found, bad format, signed out), floors on add and edit (Other needs a description, old single floor still shown, migration copies it), map pin saved, default and changed responsible person (who may assign, alerts, activity log, the responsible person filling in a step outside their team, others refused), TAT so far and future-date checks, the activity report and its filters, the three Excel exports with the new columns, and every changed page.
 
 End-to-end on 21 Nov: 382 checks over the real API and a local database, all passed. A new 1,200 sq ft store went through all 21 steps, each done by the right partner (store owner, ASM, State Admin, Boss + CEO, RK, Legal, Accounts, HO, Purchase, Marketing, Interiors, IT/Admin, Brand managers, HR, Sales). The checks covered:
 - the wrong person refused at every step, and steps locked until the earlier ones are done;

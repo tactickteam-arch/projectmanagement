@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { EditStoreDialog, StatusOverride } from "@/components/store-actions";
 import { SitePhotos } from "@/components/site-photos";
 import { SnagPanel } from "@/components/snag-panel";
+import { StepTracker } from "@/components/step-tracker";
 import { Timeline } from "@/components/timeline";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,9 +29,13 @@ import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Store" };
 
-export default async function StorePage({ params }: PageProps<"/stores/[id]">) {
+const TABS = ["flow", "tracker", "timeline", "snags", "site", "costs", "files", "activity", "info"];
+
+export default async function StorePage({ params, searchParams }: PageProps<"/stores/[id]">) {
   const user = await requirePageUser();
   const { id } = await params;
+  const { tab } = await searchParams;
+  const initialTab = typeof tab === "string" && TABS.includes(tab) ? tab : "flow";
   const store = await getStoreDetailForPage(user, id);
   const today = formatDateOnly(todayInIndia());
   const snags = await listSnags(user, id);
@@ -140,9 +145,10 @@ export default async function StorePage({ params }: PageProps<"/stores/[id]">) {
 
       <YourActions store={store} user={user} />
 
-      <Tabs defaultValue="flow" className="mt-6">
+      <Tabs defaultValue={initialTab} className="mt-6">
         <TabsList className="flex-wrap">
           <TabsTrigger value="flow">Launch flow</TabsTrigger>
+          <TabsTrigger value="tracker">Responsibility &amp; TAT</TabsTrigger>
           <TabsTrigger value="timeline">Timeline</TabsTrigger>
           <TabsTrigger value="snags">Snags{openSnags ? ` (${openSnags} open)` : ""}</TabsTrigger>
           <TabsTrigger value="site">Site photos</TabsTrigger>
@@ -154,6 +160,10 @@ export default async function StorePage({ params }: PageProps<"/stores/[id]">) {
 
         <TabsContent value="flow" className="mt-4">
           <LaunchFlow store={store} user={user} />
+        </TabsContent>
+
+        <TabsContent value="tracker" className="mt-4">
+          <StepTracker store={store} />
         </TabsContent>
 
         <TabsContent value="timeline" className="mt-4">
@@ -265,7 +275,7 @@ export default async function StorePage({ params }: PageProps<"/stores/[id]">) {
                 <Info k="Full address" v={store.address} />
                 <Info k="Latitude, longitude" v={store.lat !== null && store.lng !== null ? `${store.lat}, ${store.lng}` : null} />
                 <Info k="Carpet area" v={store.carpetAreaSqft ? `${store.carpetAreaSqft.toLocaleString("en-IN")} sq ft` : null} />
-                <Info k="Floor" v={store.floor ? store.floor[0] + store.floor.slice(1).toLowerCase() : null} />
+                <Info k={store.floors.length > 1 ? "Floors" : "Floor"} v={store.floorsLabel} />
                 <Info k="Store owner" v={`${store.owner.name} · ${store.owner.email}${store.owner.phone ? ` · ${store.owner.phone}` : ""}`} />
                 <Info k="Target launch" v={formatDate(store.targetLaunchDate)} />
                 <Info k="Keys expected (MOU point 11)" v={formatDate(store.expectedKeyDate)} />

@@ -1,14 +1,16 @@
 import "server-only";
 import { z } from "zod";
-import type { Prisma } from "@/generated/prisma/client";
+import type { Floor, Prisma } from "@/generated/prisma/client";
 import { diff, logActivity } from "@/lib/activity";
 import type { CurrentUser } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
 import { parseDateOnly, todayInIndia } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
+import { FLOOR_OTHER_MAX, legacyFloor, sortFloors, storeFloors } from "@/lib/floors";
 import { isStateCode } from "@/lib/india-states";
 import { hqRecipients, notifyUsers, teamRecipients } from "@/lib/notify";
+import { activePeople, defaultAssignees } from "@/lib/people";
 import { defaultExpectedKey, planFrom, rolloutTarget } from "@/lib/scheduling";
 import { computeOverallStatus, OVERALL_STATUS_LABELS } from "@/lib/status";
 import { formatStoreCode, serialFromCode } from "@/lib/store-code";
@@ -38,9 +40,32 @@ const masterFields = {
   lng: z.number().min(68).max(98).optional().nullable(),
   storeType: z.enum(["OWN", "FRANCHISE"]).optional().nullable(),
   carpetAreaSqft: z.number().int().min(1).max(100000).optional().nullable(),
-  floor: z.enum(["GROUND", "FIRST", "OTHER"]).optional().nullable(),
+  /** Every floor the store occupies (asked for after the 1 Dec 2026 demo). */
+  floors: z.array(z.enum(["GROUND", "FIRST", "SECOND", "OTHER"], { error: "Choose a valid floor" })).max(4).optional(),
+  /** Required when floors has OTHER, e.g. "Mezzanine". */
+  floorOther: optionalText(FLOOR_OTHER_MAX),
+  /** Legacy single floor (earlier app version); used only when `floors` is not sent. */
+  floor: z.enum(["GROUND", "FIRST", "SECOND", "OTHER"]).optional().nullable(),
   targetLaunchDate: optionalDate,
 };
+
+const OTHER_FLOOR_MESSAGE = "Describe the other floor (e.g. Mezzanine, Basement, Third floor)";
+
+/**
+ * Floors to save: the sorted list, the "Other" description (only with OTHER), and the legacy single
+ * floor kept in step for older deployments. `current` is the stored store when editing; returns
+ * undefined when the request does not touch the floors.
+ */
+function floorData(
+  input: { floors?: Floor[]; floorOther?: string | null; floor?: Floor | null },
+  current?: { floors: Floor[]; floor: Floor | null; floorOther: string | null },
+): { floors: Floor[]; floorOther: string | null; floor: Floor | null } | undefined {
+  if (input.floors === undefined && input.floor === undefined && input.floorOther === undefined) return undefined;
+  const floors = sortFloors(input.floors ?? (input.floor !== undefined ? (input.floor ? [input.floor] : []) : current ? storeFloors(current) : []));
+  const other = input.floorOther !== undefined ? input.floorOther : (current?.floorOther ?? null);
+  if (floors.includes("OTHER") && !other) throw badRequest(OTHER_FLOOR_MESSAGE, { floorOther: OTHER_FLOOR_MESSAGE });
+  return { floors, floorOther: floors.includes("OTHER") ? other : null, floor: legacyFloor(floors) };
+}
 
 export const CreateStoreInput = z.object({
   ...masterFields,
@@ -66,6 +91,7 @@ export async function getStoreForUser(user: CurrentUser, storeId: string) {
 export async function createStore(user: CurrentUser, raw: unknown) {
   if (!can.createStore(user)) throw forbidden();
   const input = CreateStoreInput.parse(raw);
+  const floors = floorData(input) ?? { floors: [], floorOther: null, floor: null };
 
   // Manju / RK (or HQ) create the store and assign it to its store owner.
   if (!input.ownerId) throw badRequest("Choose the store owner.", { ownerId: "Choose the store owner" });
@@ -79,6 +105,8 @@ export async function createStore(user: CurrentUser, raw: unknown) {
   // gives the expected date; soft launch in week 13.
   const day1 = todayInIndia();
   const plans = new Map([...planFrom("created", day1, templates), ...planFrom("expectedKey", defaultExpectedKey(day1), templates)].map((p) => [p.moduleType, p]));
+  // Each step's responsible person, where only one person can do it (see defaultAssignee).
+  const assignees = defaultAssignees(await activePeople(), { state: input.state, ownerId }, templates);
 
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -98,13 +126,14 @@ export async function createStore(user: CurrentUser, raw: unknown) {
             lng: input.lng ?? null,
             storeType: input.storeType ?? null,
             carpetAreaSqft: input.carpetAreaSqft ?? null,
-            floor: input.floor ?? null,
+            ...floors,
             targetLaunchDate: input.targetLaunchDate ?? rolloutTarget(day1),
             ownerId,
             modules: {
               create: templates.map((t) => ({
                 moduleType: t.moduleType,
                 updatedById: user.id,
+                assigneeId: assignees.get(t.moduleType) ?? null,
                 plannedStart: plans.get(t.moduleType)?.plannedStart ?? null,
                 plannedEnd: plans.get(t.moduleType)?.plannedEnd ?? null,
               })),
@@ -131,10 +160,17 @@ export async function updateStore(user: CurrentUser, storeId: string, raw: unkno
   if (!can.editStoreMaster(user, store)) throw forbidden();
   const input = UpdateStoreInput.parse(raw);
 
-  const data = Object.fromEntries(Object.entries(input).filter(([, v]) => v !== undefined)) as Prisma.StoreUpdateInput;
+  const FLOOR_KEYS = ["floors", "floorOther", "floor"];
+  const floors = floorData(input, store);
+  const data = {
+    ...Object.fromEntries(Object.entries(input).filter(([k, v]) => v !== undefined && !FLOOR_KEYS.includes(k))),
+    ...(floors ?? {}),
+  } as Prisma.StoreUpdateInput;
   return prisma.$transaction(async (tx) => {
     const updated = await tx.store.update({ where: { id: storeId }, data });
-    const d = diff(store as unknown as Record<string, unknown>, data as Record<string, unknown>);
+    // The legacy single floor is not logged; the floor list is.
+    const logged = Object.fromEntries(Object.entries(data).filter(([k]) => k !== "floor"));
+    const d = diff({ ...store, floors: storeFloors(store) } as unknown as Record<string, unknown>, logged);
     if (d) await logActivity(tx, { userId: user.id, storeId, action: "store.updated", ...d });
     await recalcStoreStatus(tx, storeId, user.id);
     return updated;

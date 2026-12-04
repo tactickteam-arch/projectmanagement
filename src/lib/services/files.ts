@@ -69,7 +69,7 @@ function designField(fieldSchema: unknown, tag: string | null): FieldDef | undef
 export async function uploadAttachment(user: CurrentUser, moduleId: string, form: FormData) {
   const { store, mod } = await getModuleById(user, moduleId);
   const template = await prisma.moduleTemplate.findUniqueOrThrow({ where: { moduleType: mod.moduleType } });
-  if (!can.editModule(user, store, template)) throw forbidden("Only the team that owns this step can upload files.");
+  if (!can.editModule(user, store, { ...template, assigneeId: mod.assigneeId })) throw forbidden("Only the team that owns this step (or its responsible person) can upload files.");
   if (mod.status === "COMPLETED" && mod.approvalStatus === "APPROVED") {
     throw conflict("This step is done and approved; files can no longer be changed.");
   }
@@ -145,7 +145,7 @@ export async function deleteAttachment(user: CurrentUser, attachmentId: string) 
     if (att.snag?.status === "CLOSED") throw conflict("This snag is closed; its photos can no longer be changed.");
   } else {
     const template = await prisma.moduleTemplate.findUniqueOrThrow({ where: { moduleType: m.moduleType } });
-    if (!can.editModule(user, store, template)) throw forbidden();
+    if (!can.editModule(user, store, { ...template, assigneeId: m.assigneeId })) throw forbidden();
     if (m.status === "COMPLETED" && m.approvalStatus !== "REJECTED") {
       throw conflict("Files cannot be removed from a step that is Completed. Reopen it first.");
     }

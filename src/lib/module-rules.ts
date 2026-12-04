@@ -162,6 +162,10 @@ export interface ModuleRuleInput {
   /** Messages from sopCheckErrors, checked when marking Completed. */
   sopProblems?: string[];
   requireActualEnd?: boolean;
+  /** Today (India). When given, actual dates entered or changed may not be in the future. */
+  today?: Date;
+  /** The step's saved actual dates: a date that is not being changed is not re-checked. */
+  stored?: { actualStart: Date | null; actualEnd: Date | null };
 }
 
 /** Validation rules plus the SOP's order of steps. Returns field → message for every rule broken. */
@@ -184,11 +188,18 @@ export function checkModuleRules(i: ModuleRuleInput): Record<string, string> {
       errors.photos = `Upload at least ${i.minPhotos} photo${i.minPhotos > 1 ? "s" : ""} before marking this step Completed (${i.photoCount} so far).`;
     }
     if (i.requireActualEnd && !i.next.actualEnd) errors.actualEnd = "Enter the actual end date (the date the work was finished).";
+    // TAT = completion date − start date, so a completed step needs its start date.
+    if (!i.next.actualStart) errors.actualStart = "Enter the actual start date (the day the work began) — it is needed for the TAT.";
     Object.assign(errors, completionErrors(i.fields ?? [], i.details ?? {}, i.uploadedTags ?? []));
     if (i.sopProblems?.length) errors.sop = i.sopProblems.join(" ");
   }
   if (i.next.actualStart && i.next.actualEnd && i.next.actualEnd < i.next.actualStart) {
     errors.actualEnd = "Actual end date cannot be before the actual start date.";
+  }
+  if (i.today) {
+    const changed = (a: Date | null, b: Date | null | undefined) => (a?.getTime() ?? null) !== (b?.getTime() ?? null);
+    if (i.next.actualStart && i.next.actualStart > i.today && changed(i.next.actualStart, i.stored?.actualStart)) errors.actualStart = "Actual start date cannot be in the future.";
+    if (i.next.actualEnd && i.next.actualEnd > i.today && changed(i.next.actualEnd, i.stored?.actualEnd)) errors.actualEnd = "Actual end date cannot be in the future.";
   }
   if (i.next.plannedStart && i.next.plannedEnd && i.next.plannedEnd < i.next.plannedStart) {
     errors.plannedEnd = "Planned end date cannot be before the planned start date.";

@@ -36,6 +36,15 @@ The app follows every rule the slides state. The items below are **not** stated 
 | Vendor logins | Not needed | Not built. |
 | WhatsApp | Will confirm | Waiting. |
 
+## Requests after the 1 Dec 2026 demo (built 4 Dec 2026)
+| Request | In the app | Please confirm |
+|---|---|---|
+| A responsible person for every activity | Every step has a **responsible person**. A new store fills it in where only one person can do the step (the store owner for Location filing); HQ, the Regional Manager of the state, or Manju / RK ("Can create new stores") choose or change it on the store's **Responsibility & TAT** tab or on the step. The person is alerted. They can fill in the step even if they are not in its team, and get its alerts. Approvals still go to the approving team. | Who should choose the responsible person? Should someone outside the step's team be allowed to fill it in? |
+| "Pending From" | Shown for every open step: the responsible person (or "Not assigned"); the approvers while it waits for approval; HO while the token advance waits for payment; and, for a step that cannot start yet, whoever holds the earlier step it waits for, so a delay shows where it really sits. | — |
+| TAT = completion date − start date | In days, from the step's **actual start** (recorded when work starts, or entered) and **actual end** (entered, or the day it is marked Completed). Completed → final TAT; started → days so far; not started → "Not Started". Actual dates cannot be in the future or the end before the start. A step sent back keeps counting. | Should TAT count calendar days (as now) or working days? |
+| Floors | Ground Floor, First Floor, Second Floor and Other (with a description), any combination, on Add store and Edit store. Stores saved before show their one floor. | — |
+| PIN code lookup | Typing a 6-digit PIN code fills State, City and Area (only where empty) from India Post, and moves the map pin to the PIN code's area (OpenStreetMap). The pin is approximate: drag it to the store. | — |
+
 ## Who does what
 | # | Question (slide) | What the app does now |
 |---|---|---|

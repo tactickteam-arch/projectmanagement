@@ -51,3 +51,39 @@ export function isStateCode(value: string): value is StateCode {
 export function stateName(code: string): string {
   return INDIA_STATES.find((s) => s.code === code)?.name ?? code;
 }
+
+/** Other spellings used by India Post and OpenStreetMap. */
+const STATE_ALIASES: Record<string, StateCode> = {
+  orissa: "OD",
+  pondicherry: "PY",
+  uttaranchal: "UT",
+  "nct of delhi": "DL",
+  "new delhi": "DL",
+  "national capital territory of delhi": "DL",
+  "andaman and nicobar": "AN",
+  "dadra and nagar haveli": "DH",
+  "daman and diu": "DH",
+  "jammu and kashmir": "JK",
+  chattisgarh: "CT",
+  telengana: "TG",
+};
+
+const normaliseStateName = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** State/UT code for a state name as written by India Post or OpenStreetMap ("Tamil Nadu",
+ * "Jammu & Kashmir", "Orissa", …); null when it is not a known state. */
+export function stateCodeFromName(name: string | null | undefined): StateCode | null {
+  if (!name) return null;
+  const key = normaliseStateName(name);
+  const exact = INDIA_STATES.find((s) => normaliseStateName(s.name) === key);
+  if (exact) return exact.code;
+  if (STATE_ALIASES[key]) return STATE_ALIASES[key];
+  const alias = Object.entries(STATE_ALIASES).find(([k]) => key.startsWith(k));
+  return alias ? alias[1] : null;
+}

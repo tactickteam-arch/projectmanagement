@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import type { DoneBy } from "@/modules/types";
 import { DecisionButtons } from "./decision-buttons";
 import { ModuleStatusBadge, OverdueBadge } from "./status-badge";
+import { ResponsibleLine } from "./tracking-bits";
 
 /** Colours of the flow: who does a step, approvals and system actions. */
 export const DONE_BY_STYLE: Record<DoneBy, { box: string; label: string }> = {
@@ -41,6 +42,12 @@ export function FlowLegend() {
 export const stepHref = (storeId: string, m: { moduleType: string }) => `/stores/${storeId}/modules/${m.moduleType}`;
 const tasksOf = (m: ModuleView) => m.fields.filter((f) => f.type === "task");
 const pendingApproval = (m: ModuleView) => m.status === "COMPLETED" && m.approvalStatus === "PENDING";
+
+/** Responsible person · TAT (· pending from someone else), for every step card. */
+function Who({ m, className }: { m: ModuleView; className?: string }) {
+  if (!m.tracking) return null;
+  return <ResponsibleLine name={m.assignee?.name ?? null} tat={m.tracking.tat} tatLabel={m.tracking.tatLabel} pending={m.done ? null : m.tracking.pendingFrom} className={className} />;
+}
 
 /** The store's launch along the New Outlet Launch SOP (slide 2): stages 1–3 and 5 as approval
  * gates, 4 alongside 3–5, the T-7 work before the keys, stage 6 (strict on-site order and the eight
@@ -227,6 +234,7 @@ function StepRow({ m, store, user }: { m: ModuleView; store: StoreDetail; user: 
             </span>
           )}
         </div>
+        <Who m={m} className="mt-1.5 sm:pl-10" />
         {(m.afterActions.length > 0 || m.systemAction) && (
           <div className="mt-2 flex flex-wrap gap-1.5 sm:pl-10">
             {m.afterActions.map((a) => (
@@ -338,6 +346,7 @@ function CompactCard({ m, storeId, store, user }: { m: ModuleView; storeId: stri
             </>
           )}
         </div>
+        <Who m={m} className="mt-1.5" />
         {m.approverTeam && !m.done && (
           <p className="mt-1.5 text-xs text-amber-900">
             Approval: {teamLabel(m.approverTeam)}
@@ -385,6 +394,8 @@ function SiteChip({ m, storeId }: { m: ModuleView; storeId: string }) {
                 ? "Blocked"
                 : "In progress"}
       </span>
+      <span className={cn("mt-0.5 truncate text-[11px]", m.assignee ? "text-muted-foreground" : "text-amber-800")}>{m.assignee?.name ?? "Not assigned"}</span>
+      {m.tracking && m.tracking.tat.kind !== "not_started" && <span className="text-[11px] text-muted-foreground">TAT {m.tracking.tatLabel}</span>}
       {m.code === "6·1" && <span className="mt-0.5 text-[11px] text-amber-800">Pre-key (T-7)</span>}
       {!m.done && m.plannedEnd && <span className="mt-0.5 text-[11px] text-muted-foreground">Due {formatDate(m.plannedEnd)}</span>}
     </Link>
@@ -434,6 +445,7 @@ function TrackCard({ m, storeId }: { m: ModuleView; storeId: string }) {
         )}
         <OverdueBadge days={m.daysOverdue} />
       </div>
+      <Who m={m} className="mt-1.5" />
       {m.status === "BLOCKED" && m.blockerReason && <p className="mt-2 rounded bg-red-50 px-2 py-1 text-xs text-red-800">Blocked: {m.blockerReason}</p>}
     </Link>
   );

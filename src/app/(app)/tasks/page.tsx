@@ -1,4 +1,4 @@
-import { ClipboardCheck, ListTodo, Lock, Zap } from "lucide-react";
+import { ClipboardCheck, ListTodo, Lock, UserRound, Zap } from "lucide-react";
 import Link from "next/link";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { ModuleStatusBadge, OverdueBadge } from "@/components/status-badge";
@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 export const metadata = { title: "My tasks" };
 
-/** Department view: the launch steps my teams fill in, across every store I can see. */
+/** Department view: the launch steps my teams fill in, and the steps I am responsible for, across every store I can see. */
 export default async function TasksPage() {
   const user = await requirePageUser(["SUPER_ADMIN", "REGIONAL_MANAGER", "TEAM_MEMBER"]);
   const [{ items, teamsWithSteps, records }, approvals, { canApprove }] = await Promise.all([myTasks(user), approvalsQueue(user), approvalsBadge(user)]);
@@ -20,12 +20,21 @@ export default async function TasksPage() {
   const submitted = items.filter((i) => i.status === "COMPLETED" && i.approvalStatus === "PENDING");
   const later = items.filter((i) => i.waitingFor.length > 0 && i.status === "NOT_STARTED");
   const myApprovals = user.role === "SUPER_ADMIN" ? [] : approvals;
+  // Steps of my teams, or steps I was made responsible for (even without a team).
+  const hasSteps = teamsWithSteps.length > 0 || items.length > 0;
+  const assignedToMe = items.filter((i) => i.assignedToMe).length;
 
   return (
     <>
       <PageHeader
         title="My tasks"
-        description={departmentsOf(user.teams).length ? `Launch steps for ${teamsLabel(user.teams)}, across the stores you can see.` : "You are not in a team yet. Ask HQ to add you to one in Settings."}
+        description={
+          departmentsOf(user.teams).length
+            ? `Launch steps for ${teamsLabel(user.teams)}${assignedToMe ? ", and the steps you are responsible for" : ""}, across the stores you can see.`
+            : items.length
+              ? "Launch steps you are responsible for, across the stores you can see."
+              : "You are not in a team yet. Ask HQ to add you to one in Settings."
+        }
       />
 
       {myApprovals.length > 0 && (
@@ -64,7 +73,7 @@ export default async function TasksPage() {
         </Card>
       )}
 
-      {teamsWithSteps.length === 0 && myApprovals.length === 0 && records.length === 0 ? (
+      {!hasSteps && myApprovals.length === 0 && records.length === 0 ? (
         <EmptyState icon={<ListTodo className="size-8" />} title={canApprove && user.role !== "SUPER_ADMIN" ? "Nothing waiting for you" : "No steps for your teams"}>
           {canApprove && user.role !== "SUPER_ADMIN"
             ? `${teamsLabel(user.teams)} approves launch steps but does not fill any in. Steps sent for your approval will show here.`
@@ -72,7 +81,7 @@ export default async function TasksPage() {
               ? `None of the launch steps is filled in by ${teamsLabel(user.teams)}.`
               : "Teams decide which launch steps you work on."}
         </EmptyState>
-      ) : teamsWithSteps.length === 0 ? (
+      ) : !hasSteps ? (
         <p className="text-sm text-muted-foreground">{teamsLabel(user.teams)} approves launch steps but does not fill any in.{myApprovals.length === 0 ? " Nothing is waiting for your approval right now." : ""}</p>
       ) : (
         <div className="space-y-6">
@@ -135,6 +144,13 @@ function TaskRow({ r }: { r: Row }) {
           </p>
           <p className="text-sm text-muted-foreground">
             {r.store.name} · <span className="font-mono text-xs">{r.store.storeCode}</span> · {r.store.city}
+          </p>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+            <span className={cn("inline-flex items-center gap-1", r.assignedToMe && "font-medium text-foreground", !r.responsible && "text-amber-800")}>
+              <UserRound className="size-3" aria-hidden />
+              {r.assignedToMe ? "You are responsible" : r.responsible ? `Responsible: ${r.responsible.name}` : "Not assigned"}
+            </span>
+            {r.status !== "NOT_STARTED" && <span>TAT {r.tatLabel}</span>}
           </p>
           {r.approvalStatus === "REJECTED" && r.approvalComment && r.status !== "COMPLETED" && (
             <p className="mt-1 text-xs text-amber-800">

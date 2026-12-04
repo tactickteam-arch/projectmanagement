@@ -3,6 +3,7 @@ import Link from "next/link";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { ModuleStatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { PendingFromText } from "@/components/tracking-bits";
 import { Card } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/dal";
 import { formatDate } from "@/lib/format";
@@ -19,7 +20,7 @@ export default async function DelaysPage() {
       <PageHeader
         crumbs={[{ label: "Dashboard", href: "/hq" }, { label: "Delays report" }]}
         title="Delays report"
-        description="Overdue SOP steps — planned end date has passed and the step is not Completed — sorted by days overdue. The owning team gets a delay alert every day."
+        description="Overdue SOP steps — planned end date has passed and the step is not Completed — sorted by days overdue, with the person responsible and who the step is pending from. The owning team and the responsible person get a delay alert every day."
         actions={
           <Button asChild variant="outline" size="sm">
             <a href="/api/reports/delays?format=xlsx">
@@ -33,11 +34,13 @@ export default async function DelaysPage() {
       ) : (
         <Card className="overflow-hidden py-0">
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
+            <table className="w-full min-w-[980px] text-sm">
               <thead className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
                 <tr>
                   <th className="px-4 py-2.5 text-right font-medium">Days overdue</th>
                   <th className="px-4 py-2.5 font-medium">Step · owner</th>
+                  <th className="px-4 py-2.5 font-medium">Responsible</th>
+                  <th className="px-4 py-2.5 font-medium">Pending from</th>
                   <th className="px-4 py-2.5 font-medium">Store</th>
                   <th className="px-4 py-2.5 font-medium">Store owner</th>
                   <th className="px-4 py-2.5 font-medium">Status</th>
@@ -58,6 +61,13 @@ export default async function DelaysPage() {
                       <p className="text-xs text-muted-foreground">{teamsLabel(r.ownerTeams)}</p>
                       {r.waitingFor.length > 0 && <p className="mt-0.5 text-xs text-amber-700">Still waiting for {r.waitingFor.join(", ")}</p>}
                       {r.blockerReason && <p className="mt-0.5 text-xs text-red-700">Blocked: {r.blockerReason}</p>}
+                    </td>
+                    <td className={`px-4 py-3 ${r.responsible ? "" : "text-amber-800"}`}>
+                      {r.responsible?.name ?? "Not assigned"}
+                      {r.actualStart && <p className="text-xs text-muted-foreground">TAT {r.tatLabel}</p>}
+                    </td>
+                    <td className="px-4 py-3">
+                      <PendingFromText p={r.pendingFrom} compact />
                     </td>
                     <td className="px-4 py-3">
                       <Link href={`/stores/${r.store.id}`} className="hover:underline">

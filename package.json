@@ -13,6 +13,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:sync-steps": "tsx prisma/sync-steps.ts",
+    "db:assign-steps": "tsx prisma/assign-steps.ts",
     "db:status": "prisma migrate status"
   },
   "dependencies": {

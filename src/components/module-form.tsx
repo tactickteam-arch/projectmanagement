@@ -127,7 +127,7 @@ export function ModuleForm({
     }
   }
 
-  const summaryErrors = [errors.status, errors.sop, errors.required, errors.tasks, errors.actualEnd, errors.photos].filter(Boolean) as string[];
+  const summaryErrors = [errors.status, errors.sop, errors.required, errors.tasks, errors.actualStart, errors.actualEnd, errors.photos].filter(Boolean) as string[];
 
   return (
     <div className="space-y-4">
@@ -256,7 +256,7 @@ export function ModuleForm({
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Status &amp; schedule</CardTitle>
-          <CardDescription>Planned dates follow the 13-week chart{m.group === "track" || m.group === "site" ? " from Day 0 (key handover)" : m.group === "prekey" && m.code !== "Q" ? " back from the expected key date" : ""}; you can change them.</CardDescription>
+          <CardDescription>Planned dates follow the 13-week chart{m.group === "track" || m.group === "site" ? " from Day 0 (key handover)" : m.group === "prekey" && m.code !== "Q" ? " back from the expected key date" : ""}; you can change them. TAT = actual end − actual start{m.requireActualEnd ? " (the actual start is set to today when work starts, if empty)" : " (if empty, the actual start is set to today when work starts and the actual end when you mark the step done)"}.</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           {!readOnly && (
@@ -285,7 +285,7 @@ export function ModuleForm({
           )}
           <DateField id="ps" label="Planned start" value={common.plannedStart} onChange={set("plannedStart")} disabled={disabled} />
           <DateField id="pe" label="Planned end (due)" value={common.plannedEnd} onChange={set("plannedEnd")} disabled={disabled} error={errors.plannedEnd} />
-          <DateField id="as" label="Actual start" value={common.actualStart} onChange={set("actualStart")} disabled={disabled} />
+          <DateField id="as" label="Actual start" value={common.actualStart} onChange={set("actualStart")} disabled={disabled} error={errors.actualStart} />
           <DateField id="ae" label={m.requireActualEnd ? "Actual end (finished on) *" : "Actual end"} value={common.actualEnd} onChange={set("actualEnd")} disabled={disabled} error={errors.actualEnd} />
         </CardContent>
       </Card>

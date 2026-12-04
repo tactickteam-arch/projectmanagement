@@ -156,7 +156,9 @@ export async function updateModule(user: CurrentUser, storeId: string, moduleTyp
   const { store, mod } = await getModuleByType(user, storeId, moduleType);
   const template = await templateFor(moduleType);
   const def = getModuleDefinition(moduleType);
-  if (!can.editModule(user, store, template)) throw forbidden(`Only ${whoCanEdit(template.editTeams)} can update this step.`);
+  if (!can.editModule(user, store, { ...template, assigneeId: mod.assigneeId })) {
+    throw forbidden(`Only ${whoCanEdit(template.editTeams)} or the person responsible for this step can update it.`);
+  }
   const input = UpdateModuleInput.parse(raw);
   const fields = template.fieldSchema as unknown as FieldDef[];
 
@@ -187,8 +189,17 @@ export async function updateModule(user: CurrentUser, storeId: string, moduleTyp
     throw conflict(`This step is waiting for ${teamLabel(template.approverTeam)} approval. Reopen it to make changes.`);
   }
   if (next.status !== "BLOCKED") next.blockerReason = null;
-  // Starting work records the actual start, if nobody entered one.
-  if (next.status !== "NOT_STARTED" && !next.actualStart && mod.status === "NOT_STARTED") next.actualStart = todayInIndia();
+  const today = todayInIndia();
+  // Starting work records the actual start, if nobody entered one (as before 4 Dec 2026; a step
+  // filled in and completed in one go starts and ends the same day, TAT 0 — the start date can be
+  // entered on the form before completing).
+  if (next.status !== "NOT_STARTED" && !next.actualStart && mod.status === "NOT_STARTED") next.actualStart = today;
+  // Reopened: the work is not finished any more, so an end date set automatically no longer applies
+  // (steps that ask for their end date keep what was entered).
+  if (mod.status === "COMPLETED" && next.status !== "COMPLETED" && input.actualEnd === undefined && !def?.requireActualEnd) next.actualEnd = null;
+  // Marking Completed records today as the completion date, if none was entered (steps checked
+  // against their end date, such as the T-7 work, must enter it).
+  if (next.status === "COMPLETED" && mod.status !== "COMPLETED" && !next.actualEnd && !def?.requireActualEnd) next.actualEnd = today;
 
   const siblings = await siblingsOf(prisma, storeId);
   const names = await displayNames();
@@ -214,9 +225,11 @@ export async function updateModule(user: CurrentUser, storeId: string, moduleTyp
         ]
       : [],
     requireActualEnd: def?.requireActualEnd,
+    today,
+    stored: { actualStart: mod.actualStart, actualEnd: mod.actualEnd },
   });
   if (Object.keys(errors).length) {
-    const message = errors.status ?? errors.sop ?? errors.tasks ?? errors.required ?? errors.actualEnd ?? errors.photos ?? Object.values(errors)[0];
+    const message = errors.status ?? errors.sop ?? errors.tasks ?? errors.required ?? errors.actualStart ?? errors.actualEnd ?? errors.photos ?? Object.values(errors)[0];
     throw new AppError(400, message, errors);
   }
 
@@ -341,7 +354,8 @@ export async function decideModule(user: CurrentUser, moduleId: string, decision
         decision === "approve"
           ? { approvalStatus: "APPROVED", approvedById: user.id, approvedAt: new Date(), approvalComment: comment || null }
           : // Sent back: the step goes back to In Progress, with the approver's comment shown to its team.
-            { approvalStatus: "REJECTED", status: "IN_PROGRESS", approvedById: user.id, approvedAt: new Date(), approvalComment: comment },
+            // The work is not finished, so an automatic end date is cleared (the TAT keeps running).
+            { approvalStatus: "REJECTED", status: "IN_PROGRESS", ...(def?.requireActualEnd ? {} : { actualEnd: null }), approvedById: user.id, approvedAt: new Date(), approvalComment: comment },
     });
     await logActivity(tx, {
       userId: user.id,
@@ -350,7 +364,7 @@ export async function decideModule(user: CurrentUser, moduleId: string, decision
       action: decision === "approve" ? "module.approved" : "module.rejected",
       newValue: { comment: comment || null, as: approver },
     });
-    const editors = await teamRecipients(tx, store, template.editTeams);
+    const editors = [...(await teamRecipients(tx, store, template.editTeams)), ...(mod.assigneeId ? [mod.assigneeId] : [])];
     await notifyUsers(tx, editors.filter((id) => id !== user.id), {
       type: decision === "approve" ? "module_approved" : "module_rejected",
       message:
@@ -437,7 +451,7 @@ async function afterStepDone(tx: Tx, storeIn: StoreRow, moduleType: string, user
       const name = `${d?.code && d.code !== "6" ? `${d.code} ` : ""}${template.displayName}`;
       const when = p ? `, planned ${formatDate(formatDateOnly(p.plannedStart))} – ${formatDate(formatDateOnly(p.plannedEnd))}` : "";
       const message = `${store.name}: keys received on ${formatDate(details.handoverDate)} (Day 0). ${ready ? "Start" : "Coming up after the earlier on-site step:"} ${name}${when}.`;
-      for (const id of new Set(recipients([...template.editTeams, ...supportOf(template.moduleType)]))) {
+      for (const id of new Set([...recipients([...template.editTeams, ...supportOf(template.moduleType)]), ...(m.assigneeId ? [m.assigneeId] : [])])) {
         if (id !== userId) notes.push({ userId: id, type: "setup_start", message, storeId: store.id, storeModuleId: m.id });
       }
       notified.add(template.moduleType);
@@ -462,7 +476,7 @@ async function afterStepDone(tx: Tx, storeIn: StoreRow, moduleType: string, user
     const m = modules.find((x) => x.moduleType === next.moduleType);
     const template = tpl(next.moduleType);
     if (!m || !template || m.status !== "NOT_STARTED" || missingPrerequisites(next.moduleType, doneNow).length) continue;
-    await notifyUsers(tx, (await teamRecipients(tx, store, template.editTeams)).filter((id) => id !== userId), {
+    await notifyUsers(tx, [...(await teamRecipients(tx, store, template.editTeams)), ...(m.assigneeId ? [m.assigneeId] : [])].filter((id) => id !== userId), {
       type: "step_unlocked",
       message:
         next.moduleType === SOFT_LAUNCH

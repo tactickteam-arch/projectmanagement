@@ -1,18 +1,20 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { AfterApprovalForm } from "@/components/after-approval-form";
+import { AssigneeSelect } from "@/components/assignee-select";
 import { Comments } from "@/components/comments";
 import { DecisionButtons } from "@/components/decision-buttons";
 import { DONE_BY_STYLE } from "@/components/launch-flow";
 import { ModuleForm, type PreKeyState } from "@/components/module-form";
 import { PageHeader } from "@/components/page-header";
 import { ApprovalBadge, ModuleStatusBadge, OverdueBadge } from "@/components/status-badge";
+import { PendingFromText, TatText } from "@/components/tracking-bits";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
 import { displayValue } from "@/lib/field-display";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { getStoreDetailForPage, type ModuleView, type StoreDetail } from "@/lib/queries";
 import { listComments } from "@/lib/services/comments";
 import { teamLabel, teamsLabel } from "@/lib/teams";
@@ -98,6 +100,7 @@ export default async function ModulePage({ params }: PageProps<"/stores/[id]/mod
           <ModuleForm storeId={store.id} m={m} areaSqft={store.carpetAreaSqft} preKey={preKey} readOnly={!canEdit} />
         </div>
         <div className="space-y-4">
+          <Responsibility m={m} store={store} />
           <StepInfo m={m} approver={approver} />
           {m.afterActions.map((a) => (
             <AfterApprovalForm key={a.key} moduleId={m.id} approved={approved} action={{ ...a, teamsLabel: teamsLabel(a.teams) }} />
@@ -160,6 +163,54 @@ function StepInfo({ m, approver }: { m: ModuleView; approver: string | null }) {
           </p>
         ))}
         {m.systemAction && <p className="rounded bg-sky-100 px-2 py-1 text-xs text-sky-900">{m.systemAction}</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Who is responsible for the step, who it is pending from, its dates and TAT (activity tracking). */
+function Responsibility({ m, store }: { m: ModuleView; store: StoreDetail }) {
+  const t = m.tracking;
+  if (!t) return null;
+  return (
+    <Card className="gap-3">
+      <CardHeader>
+        <CardTitle className="text-base">Responsibility &amp; TAT</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 text-sm">
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground">Responsible person</p>
+          {store.canAssign && !m.done ? (
+            <AssigneeSelect moduleId={m.id} stepName={m.displayName} current={m.assignee} options={store.assignable} stepTeams={m.editTeams} />
+          ) : (
+            <p className={cn("font-medium", !m.assignee && "text-amber-800")}>{m.assignee?.name ?? "Not assigned"}</p>
+          )}
+        </div>
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground">Status · pending from</p>
+          <p>{t.statusLabel}</p>
+          {!m.done && <PendingFromText p={t.pendingFrom} />}
+        </div>
+        <dl className="grid grid-cols-3 gap-2 border-t pt-3 text-xs">
+          <div>
+            <dt className="text-muted-foreground">Start</dt>
+            <dd className="mt-0.5 text-sm">{formatDate(t.actualStart)}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Due</dt>
+            <dd className="mt-0.5 text-sm">{formatDate(t.plannedEnd)}</dd>
+          </div>
+          <div>
+            <dt className="text-muted-foreground">Completed</dt>
+            <dd className="mt-0.5 text-sm">{formatDate(t.completedOn)}</dd>
+          </div>
+        </dl>
+        <p className="flex flex-wrap items-baseline gap-x-2">
+          <span className="text-xs text-muted-foreground">TAT</span>
+          <TatText tat={t.tat} label={t.tatLabel} className="text-base" />
+          {t.plannedDays !== null && <span className="text-xs text-muted-foreground">· plan {t.plannedDays} days</span>}
+          {t.completedOn && t.daysLate !== null && t.daysLate > 0 && <span className="text-xs text-red-700">· {t.daysLate} day{t.daysLate === 1 ? "" : "s"} after the due date</span>}
+        </p>
       </CardContent>
     </Card>
   );

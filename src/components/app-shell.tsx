@@ -1,4 +1,4 @@
-import { Bell, ClipboardCheck, Clock, IndianRupee, LayoutDashboard, ListTodo, Map, Plus, Settings, Store, TrafficCone } from "lucide-react";
+import { Bell, ClipboardCheck, Clock, IndianRupee, LayoutDashboard, ListChecks, ListTodo, Map, Plus, Settings, Store, TrafficCone } from "lucide-react";
 import { can } from "@/lib/auth/permissions";
 import { departmentsOf, teamsLabel } from "@/lib/teams";
 import Link from "next/link";
@@ -10,7 +10,8 @@ import { MobileNav } from "./mobile-nav";
 import { UserMenu } from "./user-menu";
 import { BuiltBy } from "./built-by";
 
-function navFor(user: CurrentUser, approvals: { canApprove: boolean; count: number }): NavItem[] {
+/** assigned: open steps the user is responsible for — "My tasks" shows for them even without a team. */
+function navFor(user: CurrentUser, approvals: { canApprove: boolean; count: number }, assigned: number): NavItem[] {
   if (user.role === "STORE_OWNER") {
     return [
       { href: "/owner", label: "My stores", icon: <Store className="size-4" /> },
@@ -18,11 +19,12 @@ function navFor(user: CurrentUser, approvals: { canApprove: boolean; count: numb
     ];
   }
   const items: NavItem[] = [
-    ...(departmentsOf(user.teams).length ? [{ href: "/tasks", label: "My tasks", icon: <ListTodo className="size-4" /> }] : []),
+    ...(departmentsOf(user.teams).length || assigned > 0 ? [{ href: "/tasks", label: "My tasks", icon: <ListTodo className="size-4" /> }] : []),
     { href: "/hq", label: "Dashboard", icon: <LayoutDashboard className="size-4" />, exact: true },
     ...(approvals.canApprove ? [{ href: "/hq/approvals", label: "Approvals", icon: <ClipboardCheck className="size-4" />, badge: approvals.count }] : []),
     { href: "/hq/reports/rag", label: "Weekly RAG", icon: <TrafficCone className="size-4" /> },
     { href: "/hq/reports/delays", label: "Delays report", icon: <Clock className="size-4" /> },
+    { href: "/hq/reports/activities", label: "Activity report", icon: <ListChecks className="size-4" /> },
     { href: "/hq/reports/costs", label: "Cost report", icon: <IndianRupee className="size-4" /> },
     { href: "/hq/map", label: "Map view", icon: <Map className="size-4" /> },
   ];
@@ -62,8 +64,20 @@ function Bellink({ unread }: { unread: number }) {
 }
 
 /** HQ: dark sidebar (desktop-first). Store owner: compact top bar + bottom tabs (mobile-first). */
-export function AppShell({ user, unread, approvals, children }: { user: CurrentUser; unread: number; approvals: { canApprove: boolean; count: number }; children: ReactNode }) {
-  const nav = navFor(user, approvals);
+export function AppShell({
+  user,
+  unread,
+  approvals,
+  assigned = 0,
+  children,
+}: {
+  user: CurrentUser;
+  unread: number;
+  approvals: { canApprove: boolean; count: number };
+  assigned?: number;
+  children: ReactNode;
+}) {
+  const nav = navFor(user, approvals, assigned);
   const roleLabel =
     (user.role === "TEAM_MEMBER" && departmentsOf(user.teams).length
       ? teamsLabel(user.teams)

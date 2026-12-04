@@ -26,9 +26,11 @@ enum StoreType {
   FRANCHISE
 }
 
+/// Floors a store occupies (stores.floors; a store may be on several). SECOND added 4 Dec 2026.
 enum Floor {
   GROUND
   FIRST
+  SECOND
   OTHER
 }
 
@@ -78,6 +80,7 @@ model User {
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   ownedStores         Store[]        @relation("StoreOwner")
+  assignedModules     StoreModule[]  @relation("ModuleAssignee")
   approvedModules     StoreModule[]  @relation("ModuleApprover")
   updatedModules      StoreModule[]  @relation("ModuleUpdater")
   uploadedAttachments Attachment[]
@@ -108,7 +111,13 @@ model Store {
   lng               Decimal?       @db.Decimal(9, 6)
   storeType         StoreType?     @map("store_type")
   carpetAreaSqft    Int?           @map("carpet_area_sqft")
+  /// Legacy single floor (before 4 Dec 2026). Kept in step with `floors` for older deployments;
+  /// read `floors` (see src/lib/floors.ts).
   floor             Floor?
+  /// Every floor the store occupies (Ground, First, Second, Other), in that order.
+  floors            Floor[]        @default([])
+  /// What "Other" means for this store (e.g. "Mezzanine", "Basement"); set only when floors has OTHER.
+  floorOther        String?        @map("floor_other")
   ownerId           String         @map("owner_id") @db.Uuid
   owner             User           @relation("StoreOwner", fields: [ownerId], references: [id])
   targetLaunchDate  DateTime?      @map("target_launch_date") @db.Date
@@ -180,6 +189,10 @@ model StoreModule {
   store           Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
   moduleType      String         @map("module_type")
   status          ModuleStatus   @default(NOT_STARTED)
+  /// The person responsible for this step at this store (decided after the 1 Dec 2026 demo). They
+  /// may fill in the step even if they are not in its teams. Null = not assigned yet.
+  assigneeId      String?        @map("assignee_id") @db.Uuid
+  assignee        User?          @relation("ModuleAssignee", fields: [assigneeId], references: [id])
   blockerReason   String?        @map("blocker_reason")
   plannedStart    DateTime?      @map("planned_start") @db.Date
   plannedEnd      DateTime?      @map("planned_end") @db.Date
@@ -210,6 +223,7 @@ model StoreModule {
 
   @@unique([storeId, moduleType])
   @@index([status, approvalStatus])
+  @@index([assigneeId])
   @@map("store_modules")
 }
 
