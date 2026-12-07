@@ -12,7 +12,7 @@ The app follows every rule the slides state. The items below are **not** stated 
 | When is the token advance "paid"? | When HO records it | Done (unchanged). |
 | Boss + CEO: both, or one? | Any one | Done (unchanged). |
 | Who may see landlord KYC (PAN, Aadhaar, bank)? | Accounts | Done: Accounts only. Whoever fills in step 1 can type or replace the values but sees "hidden" after saving. |
-| Who creates a new store? | Manju or RK | Done: Settings → Users → "Can create new stores" (given to RK; add Manju). HQ admin can also create. Store owners no longer can. |
+| Who creates a new store? | Manju or RK | Done: Settings → Users → "Can create new stores" (given to RK and Manju). HQ admin can also create. Store owners no longer can. |
 | Which MOU points are mandatory? | All except MOU copy and GST no. | Done (unchanged). |
 | Login | E-mail OTP | Built (see below). |
 | Day 1 of the schedule | Once the keys are received | Done: the setup clock starts at the keys (Day 0), 35 days to launch. |
@@ -26,13 +26,13 @@ The app follows every rule the slides state. The items below are **not** stated 
 | Which alerts by e-mail? | Everything | Built: every in-app alert is also e-mailed, one e-mail per person per batch. Starts when e-mail sending is set up. |
 | HO and the landlord's bank details | HO also sees them for step 3 | Done: HO sees bank name, account no. and IFSC in step 3's review panel (to pay). Not PAN or Aadhaar, and not on step 1. |
 | Legal and the landlord's PAN | Will confirm | Waiting. Now: Accounts only. |
-| Manju's details | Manjunath J, manjunath.j@sangeetha.com, Administration assistant manager | To add on the live site with "Can create new stores" and "Posts daily site photos". |
+| Manju's details | Manjunath J, manjunath.j@sangeetha.com, Administration assistant manager | Done: added on the live site with "Can create new stores" and "Posts daily site photos". |
 | 38 days | Already shared | Open: the SOP deck and the sheet show 35 days from keys to launch; the 38-day chart was not found. The app uses 35. |
 | Due dates before the keys | Yes | Done (unchanged). |
 | Snag list | Yes; closed after seeing the photo and video | Built: Snags tab. Logged with a photo, assigned to a department with a fix-by date; fixed with an after photo or video; closed (or sent back) by the person who logged it, RK or HQ. Soft launch waits for every snag. Late snags alert daily. |
 | Daily site report | Photos, by Manju and the concerned department | Built: Site photos tab from Day 0 to launch. Manju ("Posts daily site photos") for any work; each department for its own steps. A store with no photos the day before is flagged to Manju and State Admin. |
 | Interiors cost over the approved quotation | Warn Radha Krishna (RK) | Built: RK (and HQ) is alerted the first time furniture + electrical + AC + branding + Interiors actual cost goes over the approved quotation; the store page shows it. |
-| Designs: versions and a locked final | Final approved by Sumanth | Built: store layout (on the interiors quotation) and sign board design (on the sign board) keep every version; Sumanth ("Approves final designs") approves one as final, which locks it. The step cannot be completed without it. |
+| Designs: versions and a locked final | Final approved by Sumanth | Built: store layout (on the interiors quotation) and sign board design (on the sign board) keep every version; Sumanth ("Approves final designs") approves one as final, which locks it. The step cannot be completed without it. Waiting: Sumanth's full name and e-mail; the live site has a demo account for him until then. |
 | Vendor logins | Not needed | Not built. |
 | WhatsApp | Will confirm | Waiting. |
 
@@ -41,9 +41,12 @@ The app follows every rule the slides state. The items below are **not** stated 
 |---|---|---|
 | A responsible person for every activity | Every step has a **responsible person**. A new store fills it in where only one person can do the step (the store owner for Location filing); HQ, the Regional Manager of the state, or Manju / RK ("Can create new stores") choose or change it on the store's **Responsibility & TAT** tab or on the step. The person is alerted. They can fill in the step even if they are not in its team, and get its alerts. Approvals still go to the approving team. | Who should choose the responsible person? Should someone outside the step's team be allowed to fill it in? |
 | "Pending From" | Shown for every open step: the responsible person (or "Not assigned"); the approvers while it waits for approval; HO while the token advance waits for payment; and, for a step that cannot start yet, whoever holds the earlier step it waits for, so a delay shows where it really sits. | — |
-| TAT = completion date − start date | In days, from the step's **actual start** (recorded when work starts, or entered) and **actual end** (entered, or the day it is marked Completed). Completed → final TAT; started → days so far; not started → "Not Started". Actual dates cannot be in the future or the end before the start. A step sent back keeps counting. | Should TAT count calendar days (as now) or working days? |
-| Floors | Ground Floor, First Floor, Second Floor and Other (with a description), any combination, on Add store and Edit store. Stores saved before show their one floor. | — |
-| PIN code lookup | Typing a 6-digit PIN code fills State, City and Area (only where empty) from India Post, and moves the map pin to the PIN code's area (OpenStreetMap). The pin is approximate: drag it to the store. | — |
+| TAT = completion date − start date | In days, from the step's **actual start** (recorded when work starts, or entered) and **actual end** (entered, or the day it is marked Completed). Completed → final TAT; started → days so far; not started → "Not Started". Actual dates cannot be in the future or the end before the start. A step sent back keeps counting. | Should TAT count calendar days (as now) or working days? Should TAT start when work starts (as now) or when the earlier step is finished? |
+| Floors | Ground Floor, First Floor, Second Floor and Other (with a description), any combination, on Add store and Edit store. Stores saved before show their one floor. | Are these four enough (e.g. Basement)? |
+| PIN code lookup | Typing a 6-digit PIN code fills State, City and Area (only where empty) from India Post, and moves the map pin to the PIN code's area (OpenStreetMap). The pin is approximate: drag it to the store. | When the PIN code changes, should the app replace what was typed (now: never)? |
+| Activity report and final project report | Menu → **Activity report**: every step with its responsible person, pending from, dates, status and TAT; filters by view, person, store and state; a **People** table (responsible for, completed, on time, late, average TAT, open, pending with them). **Export to Excel** (sheets Activities and People) for the filtered list, and **Store report (Excel)** on each store's Responsibility & TAT tab as the final project report. | Is Excel enough, or is a PDF report needed too? |
+| Snags | Unchanged: a snag goes to a department with a fix-by date. | Should each snag also have one named responsible person? |
+| "magadi road" (SGM-KA-BLR-0010) | Added on the live site during the 1 Dec demo: 12 open steps have no responsible person; floor "Other" with no description. | Is it a real store (who is responsible?) or a test to delete? |
 
 ## Who does what
 | # | Question (slide) | What the app does now |

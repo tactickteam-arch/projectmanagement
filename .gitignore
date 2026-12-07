@@ -39,3 +39,8 @@ storage/
 demo-screenshots/
 *.pptx
 *.jpeg
+
+# Local only: client documents, guides and questions; editor MCP config; proposals
+documents/
+.mcp.json
+*.docx

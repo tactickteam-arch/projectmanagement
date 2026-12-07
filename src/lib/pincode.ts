@@ -120,7 +120,8 @@ async function nominatim(params: Record<string, string>) {
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastNominatim = Date.now();
   const qs = new URLSearchParams({ ...params, countrycodes: "in", format: "jsonv2", addressdetails: "1", limit: "1" });
-  const app = process.env.APP_URL ? ` (+${process.env.APP_URL})` : "";
+  const url = process.env.APP_URL ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "");
+  const app = url ? ` (+${url})` : "";
   return parseNominatim(await getJson(`https://nominatim.openstreetmap.org/search?${qs}`, { "User-Agent": `SangeethaStoreLaunchTracker/1.0${app}`, "Accept-Language": "en" }));
 }
 
