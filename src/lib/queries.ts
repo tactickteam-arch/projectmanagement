@@ -15,7 +15,7 @@ import { ragRows } from "@/lib/rag";
 import { performanceByPerson, trackedStoreSelect, trackingContext, trackSteps, type TrackedStep } from "@/lib/step-tracking";
 import { acRequirement, requiredLoadKw } from "@/lib/sop-rules";
 import { computeProgressPercent, countDone, daysOverdue, flowModules, isDone, isOverdue, pendingGates, TOTAL_STEPS } from "@/lib/status";
-import { computeTat, tatLabel } from "@/lib/tat";
+import { stepTat, tatLabel, tokenAdvanceDoneOn } from "@/lib/tat";
 import { getModuleDefinition, MODULE_TYPES, moduleOrder, STAGE_COLUMNS } from "@/modules";
 import type { AfterAction, DoneBy, FieldDef, StepGroup, StoreSource } from "@/modules/types";
 
@@ -251,7 +251,7 @@ function storeValueOf(store: { name: string; storeCode: string; state: string; a
 }
 
 /** Everything the store detail page needs. Returns 404 if the user cannot see the store. KYC and
- * bank values are replaced by "hidden" for users who may not see them (can.viewSensitive). */
+ * bank values are replaced by "hidden" for users who may not see them (can.viewSensitiveField). */
 export async function getStoreDetail(user: AccessSubject, storeId: string) {
   const store = await prisma.store.findUnique({
     where: { id: storeId },
@@ -290,7 +290,7 @@ export async function getStoreDetail(user: AccessSubject, storeId: string) {
       const def = getModuleDefinition(t.moduleType);
       if (!m || !def) return null;
       const fields = t.fieldSchema as unknown as FieldDef[];
-      const seeSensitive = can.viewSensitive(user, store);
+      const seeField = (key: string) => can.viewSensitiveField(user, store, key);
       const raw = (m.details ?? {}) as Record<string, unknown>;
       const details: Record<string, unknown> = { ...raw };
       for (const f of fields) {
@@ -299,7 +299,7 @@ export async function getStoreDetail(user: AccessSubject, storeId: string) {
           const v = detailsOf(f.prefillFrom.moduleType)[f.prefillFrom.key];
           if (v !== undefined && v !== null) details[f.key] = v;
         }
-        if (f.sensitive && !seeSensitive && details[f.key] !== undefined && details[f.key] !== null) details[f.key] = HIDDEN;
+        if (f.sensitive && !seeField(f.key) && details[f.key] !== undefined && details[f.key] !== null) details[f.key] = HIDDEN;
       }
       const afterActions = (def.afterApproval ?? []).map((a: AfterAction) => ({
         ...a,
@@ -309,7 +309,6 @@ export async function getStoreDetail(user: AccessSubject, storeId: string) {
       let review: { title: string; fromType: string; items: { field: FieldDef; value: unknown }[] } | null = null;
       if (def.reviewFrom) {
         const src = detailsOf(def.reviewFrom.moduleType);
-        const srcSee = can.viewSensitive(user, store);
         const extra = def.reviewFrom.alsoVisibleTo;
         const extraSee = (k: string) => !!extra && extra.keys.includes(k) && user.role !== "STORE_OWNER" && (user.teams ?? []).some((t) => extra.teams.includes(t));
         const fieldsSrc = fieldsOf(def.reviewFrom.moduleType);
@@ -319,7 +318,7 @@ export async function getStoreDetail(user: AccessSubject, storeId: string) {
           items: def.reviewFrom.keys
             .map((k) => fieldsSrc.find((f) => f.key === k))
             .filter((f): f is FieldDef => f !== undefined)
-            .map((f) => ({ field: f, value: f.sensitive && !srcSee && !extraSee(f.key) && src[f.key] != null ? HIDDEN : (src[f.key] ?? null) })),
+            .map((f) => ({ field: f, value: f.sensitive && !seeField(f.key) && !extraSee(f.key) && src[f.key] != null ? HIDDEN : (src[f.key] ?? null) })),
         };
       }
       const missing = missingPrerequisites(t.moduleType, store.modules);
@@ -350,7 +349,7 @@ export async function getStoreDetail(user: AccessSubject, storeId: string) {
         completeAfter: (def.completeAfter ?? []).map((r) => ({ moduleType: r, name: names[r] ?? r, done: !beforeComplete.includes(r) })),
         waitingFor: missing.map((r) => names[r] ?? r),
         done: isDone(m),
-        canSeeSensitive: seeSensitive,
+        canSeeSensitive: can.viewSensitive(user, store),
         minPhotos: t.minPhotos,
         photoTag: t.photoTag,
         fields,
@@ -420,6 +419,8 @@ export async function getStoreDetail(user: AccessSubject, storeId: string) {
     /** Who may choose the responsible person of each step, and the people they can choose from. */
     canAssign: can.assignSteps(user, store),
     assignable: can.assignSteps(user, store) ? assignablePeople(people, store) : [],
+    /** Everyone who can see the store: the list for a snag's responsible person. */
+    people: assignablePeople(people, store),
     modules,
     activity: activity.map((a) => ({ ...a, createdAt: a.createdAt.toISOString(), userName: a.user?.name ?? "System" })),
   };
@@ -490,7 +491,7 @@ export async function approvalsQueue(user: AccessSubject) {
 }
 
 /** "My tasks": open steps that the user's teams fill in, plus records their teams must make after
- * an approval (HO pays the token advance, Accounts records the APX PO), across the stores they see.
+ * an approval (HO pays the token advance, "Records the APX PO number" records the APX PO), across the stores they see.
  * A step is "ready" once its earlier steps are done. */
 export async function myTasks(user: AccessSubject) {
   const templates = await prisma.moduleTemplate.findMany({ orderBy: { sortOrder: "asc" } });
@@ -534,8 +535,9 @@ export async function myTasks(user: AccessSubject) {
   const names = Object.fromEntries(templates.map((t) => [t.moduleType, t.displayName]));
   const todayStr = formatDateOnly(today);
   const storeOf = (s: (typeof stores)[number]) => ({ id: s.id, storeCode: s.storeCode, name: s.name, city: s.city, state: s.state, overallStatus: s.overallStatus });
-  const items = stores.flatMap((s) =>
-    s.modules
+  const items = stores.flatMap((s) => {
+    const tokenOn = tokenAdvanceDoneOn(s.modules);
+    return s.modules
       // My teams' steps, and steps I am responsible for (even outside my teams).
       .filter((m) => MODULE_TYPES.includes(m.moduleType) && (mine.includes(m.moduleType) || m.assignee?.id === user.id) && !(m.status === "COMPLETED" && m.approvalStatus === "APPROVED"))
       .map((m) => {
@@ -559,11 +561,11 @@ export async function myTasks(user: AccessSubject) {
           waitingFor,
           responsible: m.assignee,
           assignedToMe: m.assignee?.id === user.id,
-          tatLabel: tatLabel(computeTat({ status: m.status, actualStart: iso(m.actualStart), actualEnd: iso(m.actualEnd), completedAt: m.completedAt?.toISOString() ?? null }, todayStr)),
+          tatLabel: tatLabel(stepTat({ moduleType: m.moduleType, status: m.status, actualStart: iso(m.actualStart), actualEnd: iso(m.actualEnd), completedAt: m.completedAt?.toISOString() ?? null }, tokenOn, todayStr).tat),
           store: storeOf(s),
         };
-      }),
-  );
+      });
+  });
   items.sort((a, b) => b.daysOverdue - a.daysOverdue || (a.plannedEnd ?? "9999").localeCompare(b.plannedEnd ?? "9999") || a.sortOrder - b.sortOrder);
   const records = stores.flatMap((s) =>
     s.modules

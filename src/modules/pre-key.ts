@@ -1,6 +1,7 @@
 import type { ModuleDefinition } from "./types";
 
-// Interiors track (slides 9, 10): vendor quotation & HO (leadership) approval, weeks 1–2.
+// Interiors track (slides 9, 10): vendor quotation & approval, weeks 1–2. Decided 14 Dec 2026: RK
+// approves the quotation (before: Boss + CEO).
 export const interiorsQuote: ModuleDefinition = {
   moduleType: "INTERIORS_QUOTE",
   displayName: "Interiors vendor quotation",
@@ -9,12 +10,12 @@ export const interiorsQuote: ModuleDefinition = {
   code: "Q",
   group: "prekey",
   sortOrder: 5,
-  summary: "Vendor quotation & leadership approval",
+  summary: "Vendor quotation & RK approval",
   doneBy: "SANGEETHA",
   doneByLabel: "State Admin / Interiors",
   editTeams: ["STATE_ADMIN", "INTERIORS"],
-  approverTeam: "LEADERSHIP",
-  approvalNote: "Leadership (HO) approves the quotation",
+  approverTeam: "RK",
+  approvalNote: "RK approves the quotation",
   requires: [],
   notes: ["Needed before the materials are ordered."],
   scheduleAnchor: "created",

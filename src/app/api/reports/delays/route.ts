@@ -1,27 +1,28 @@
 import { NextResponse } from "next/server";
 import { handle } from "@/lib/api";
 import { requireApiUser } from "@/lib/auth/dal";
-import { xlsxResponse } from "@/lib/excel";
+import { exportFormat, reportResponse } from "@/lib/pdf";
 import { stateName } from "@/lib/india-states";
 import { delaysReport } from "@/lib/queries";
 import { MODULE_STATUS_LABELS } from "@/lib/status";
 import { teamsLabel } from "@/lib/teams";
 
-/** GET /api/reports/delays — overdue modules sorted by days overdue; ?format=xlsx. */
+/** GET /api/reports/delays — overdue modules sorted by days overdue; ?format=xlsx or ?format=pdf. */
 export async function GET(request: Request) {
   return handle(async () => {
     const user = await requireApiUser(["SUPER_ADMIN", "REGIONAL_MANAGER", "TEAM_MEMBER"]);
     const rows = await delaysReport(user);
-    if (new URL(request.url).searchParams.get("format") === "xlsx") {
-      return xlsxResponse("delays-report.xlsx", [
+    const format = exportFormat(new URL(request.url).searchParams.get("format"));
+    if (format) {
+      return reportResponse(format, "delays-report", "Delays report — overdue steps", [
         {
           name: "Overdue steps",
           columns: [
             { header: "Store code", key: "code", width: 20 },
             { header: "Store", key: "store", width: 30 },
             { header: "City", key: "city" },
-            { header: "State", key: "state" },
-            { header: "Store owner", key: "owner", width: 28 },
+            { header: "State", key: "state", pdf: false },
+            { header: "Store owner", key: "owner", width: 28, pdf: false },
             { header: "Step", key: "module", width: 32 },
             { header: "Owner", key: "ownerTeams", width: 30 },
             { header: "Responsible person", key: "responsible", width: 24 },

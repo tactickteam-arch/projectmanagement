@@ -44,3 +44,6 @@ demo-screenshots/
 documents/
 .mcp.json
 *.docx
+
+# Client answer sheets dropped in the project root
+/*.xlsx

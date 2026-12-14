@@ -49,7 +49,8 @@ function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: numb
 /**
  * Store location with PIN code lookup (asked for after the 1 Dec 2026 demo). Typing a 6-digit PIN
  * code looks it up (India Post + OpenStreetMap) and fills State, City and Area where they are empty
- * or still hold an earlier automatic value — never over what the user typed — and moves the map pin
+ * or still hold an earlier automatic value. When the PIN code is changed (from one looked up before,
+ * or the store's saved one), they are replaced (decided 14 Dec 2026). It also moves the map pin
  * to the PIN code's area unless the user placed the pin. The pin can then be dragged to the exact
  * store. `lockStateCity` (Edit store): state and city are fixed, so only a warning is shown when the
  * PIN code is in another state.
@@ -65,6 +66,8 @@ export function useStoreLocation(initial: LocationInitial, opts: { lockStateCity
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [lookup, setLookup] = useState<Lookup>({ status: "idle" });
   const auto = useRef<{ state?: string; city?: string; area?: string }>({});
+  // The PIN code the current State / City / Area belong to: a different one replaces them.
+  const lastPin = useRef<string | null>(PIN_RE.test(initial.pincode) ? initial.pincode : null);
   const pinSourceRef = useRef(pinSource);
   const abort = useRef<AbortController | null>(null);
   // The store's saved pin (Edit store), to go back to.
@@ -77,12 +80,16 @@ export function useStoreLocation(initial: LocationInitial, opts: { lockStateCity
 
   const apply = useCallback(
     (r: PincodeResult, pinCode: string): boolean => {
+      const replace = lastPin.current !== null && lastPin.current !== pinCode;
+      lastPin.current = pinCode;
       if (!opts.lockStateCity) {
         const code = r.state?.code;
-        if (code) setState((cur) => (fillable(cur, auto.current.state) ? (auto.current.state = code) : cur));
-        if (r.city) setCity((cur) => (fillable(cur, auto.current.city) ? (auto.current.city = r.city as string) : cur));
+        if (code) setState((cur) => (replace || fillable(cur, auto.current.state) ? (auto.current.state = code) : cur));
+        if (r.city) setCity((cur) => (replace || fillable(cur, auto.current.city) ? (auto.current.city = r.city as string) : cur));
       }
-      if (r.localities.length === 1) setArea((cur) => (fillable(cur, auto.current.area) ? (auto.current.area = r.localities[0]) : cur));
+      if (r.localities.length === 1) setArea((cur) => (replace || fillable(cur, auto.current.area) ? (auto.current.area = r.localities[0]) : cur));
+      // Several localities: a changed PIN code clears an area that is not one of them, to pick again.
+      else if (replace) setArea((cur) => (r.localities.some((l) => l.toLowerCase() === cur.trim().toLowerCase()) ? cur : (auto.current.area = "")));
       if (!r.location) return false;
       const src = pinSourceRef.current;
       // Move the pin unless the user placed it; a saved pin moves when the PIN code was changed.

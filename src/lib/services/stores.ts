@@ -7,7 +7,7 @@ import { can } from "@/lib/auth/permissions";
 import { parseDateOnly, todayInIndia } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
-import { FLOOR_OTHER_MAX, legacyFloor, sortFloors, storeFloors } from "@/lib/floors";
+import { FLOOR_OTHER_MAX, FLOOR_VALUES, legacyFloor, sortFloors, storeFloors } from "@/lib/floors";
 import { isStateCode } from "@/lib/india-states";
 import { hqRecipients, notifyUsers, teamRecipients } from "@/lib/notify";
 import { activePeople, defaultAssignees } from "@/lib/people";
@@ -41,15 +41,15 @@ const masterFields = {
   storeType: z.enum(["OWN", "FRANCHISE"]).optional().nullable(),
   carpetAreaSqft: z.number().int().min(1).max(100000).optional().nullable(),
   /** Every floor the store occupies (asked for after the 1 Dec 2026 demo). */
-  floors: z.array(z.enum(["GROUND", "FIRST", "SECOND", "OTHER"], { error: "Choose a valid floor" })).max(4).optional(),
+  floors: z.array(z.enum(FLOOR_VALUES as [Floor, ...Floor[]], { error: "Choose a valid floor" })).max(FLOOR_VALUES.length).optional(),
   /** Required when floors has OTHER, e.g. "Mezzanine". */
   floorOther: optionalText(FLOOR_OTHER_MAX),
   /** Legacy single floor (earlier app version); used only when `floors` is not sent. */
-  floor: z.enum(["GROUND", "FIRST", "SECOND", "OTHER"]).optional().nullable(),
+  floor: z.enum(FLOOR_VALUES as [Floor, ...Floor[]]).optional().nullable(),
   targetLaunchDate: optionalDate,
 };
 
-const OTHER_FLOOR_MESSAGE = "Describe the other floor (e.g. Mezzanine, Basement, Third floor)";
+const OTHER_FLOOR_MESSAGE = "Describe the other floor (e.g. Mezzanine, Basement, Terrace)";
 
 /**
  * Floors to save: the sorted list, the "Other" description (only with OTHER), and the legacy single
@@ -87,6 +87,9 @@ export async function getStoreForUser(user: CurrentUser, storeId: string) {
   return store;
 }
 
+/** Advisory lock key for allocating store codes. */
+const STORE_CODE_LOCK = 72_640_001;
+
 /** POST /api/stores — creates the store and one row per launch step from the templates. */
 export async function createStore(user: CurrentUser, raw: unknown) {
   if (!can.createStore(user)) throw forbidden();
@@ -111,6 +114,9 @@ export async function createStore(user: CurrentUser, raw: unknown) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       return await prisma.$transaction(async (tx) => {
+        // One store code at a time: stores created at the same moment queue here for a few ms
+        // instead of picking the same next number (the lock ends with the transaction).
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${STORE_CODE_LOCK}::bigint)`;
         const codes = await tx.store.findMany({ select: { storeCode: true } });
         const next = codes.reduce((max, s) => Math.max(max, serialFromCode(s.storeCode)), 0) + 1 + attempt;
         const store = await tx.store.create({

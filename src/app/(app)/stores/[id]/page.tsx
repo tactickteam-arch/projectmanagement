@@ -178,7 +178,7 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
         </TabsContent>
 
         <TabsContent value="snags" className="mt-4">
-          <SnagPanel storeId={store.id} snags={snags} canRaise={!store.actualLaunchDate} teams={snagTeams} defaultDue={shiftDate(today, 3)} defaultStage={store.keyHandoverDate && (store.daysSinceHandover ?? 0) > 3 ? "PRE_LAUNCH" : "KEY_HANDOVER"} />
+          <SnagPanel storeId={store.id} snags={snags} canRaise={!store.actualLaunchDate} teams={snagTeams} people={store.people} defaultDue={shiftDate(today, 3)} defaultStage={store.keyHandoverDate && (store.daysSinceHandover ?? 0) > 3 ? "PRE_LAUNCH" : "KEY_HANDOVER"} />
         </TabsContent>
 
         <TabsContent value="site" className="mt-4">

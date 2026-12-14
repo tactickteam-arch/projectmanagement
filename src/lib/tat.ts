@@ -1,11 +1,15 @@
 import type { ModuleStatus } from "@/generated/prisma/enums";
 import { daysBetween, formatDateOnly, parseDateOnly, todayInIndia } from "@/lib/dates";
+import { isDone, type ModuleState } from "@/lib/status";
+import { LANDLORD_CHECK, LOCATION_FILING, TOKEN_ADVANCE } from "@/modules";
 
 /**
  * TAT (turnaround time) of a step, asked for after the 1 Dec 2026 demo:
  *   TAT = completion date − start date, in days (1 Dec → 4 Dec = 3 days; same day = 0 days).
- * Start date = the step's actual start (recorded when work starts). Completion date = its actual end,
- * or the day it was marked Completed when no end date was entered.
+ * Start date = the step's actual start (recorded when work starts). Decided 14 Dec 2026: for every
+ * step after the token advance, the TAT starts once the token advance is done (the day HO paid it),
+ * unless the step started before that. Completion date = its actual end, or the day it was marked
+ * Completed when no end date was entered.
  *   Completed (work finished, approved or waiting for approval) → the final TAT.
  *   Started, not completed (in progress, blocked, sent back)      → days elapsed since the start.
  *   Not started                                                    → "Not Started".
@@ -55,6 +59,33 @@ export function computeTat(i: TatInput, today: string): Tat {
   const days = daysBetween(start, now);
   if (days < 0) return { kind: "unknown", reason: "Start date is in the future" };
   return { kind: "running", days, start: formatDateOnly(start) };
+}
+
+/** Steps up to the token advance keep their own start date. */
+const BEFORE_TOKEN: readonly string[] = [LOCATION_FILING, LANDLORD_CHECK, TOKEN_ADVANCE];
+
+/** The day the token advance was done (HO's payment date), once the step is done; else null. */
+export function tokenAdvanceDoneOn(modules: readonly ModuleState[]): string | null {
+  const t = modules.find((m) => m.moduleType === TOKEN_ADVANCE);
+  if (!t || !isDone(t)) return null;
+  const paidOn = ((t.details ?? {}) as { payment?: { paidOn?: unknown } }).payment?.paidOn;
+  return typeof paidOn === "string" && DATE_RE.test(paidOn.slice(0, 10)) ? paidOn.slice(0, 10) : null;
+}
+
+/**
+ * Date the step's TAT is counted from: the token advance date for steps after the token advance
+ * (once it is done), unless the step started earlier; otherwise the step's actual start.
+ */
+export function tatStartOf(moduleType: string, actualStart: string | null, tokenDoneOn: string | null): { start: string | null; fromToken: boolean } {
+  if (!tokenDoneOn || BEFORE_TOKEN.includes(moduleType)) return { start: actualStart, fromToken: false };
+  if (actualStart && actualStart < tokenDoneOn) return { start: actualStart, fromToken: false };
+  return { start: tokenDoneOn, fromToken: true };
+}
+
+/** TAT of a step of a store, with the token advance rule applied. */
+export function stepTat(i: TatInput & { moduleType: string }, tokenDoneOn: string | null, today: string): { tat: Tat; start: string | null; fromToken: boolean } {
+  const from = tatStartOf(i.moduleType, i.actualStart, tokenDoneOn);
+  return { tat: computeTat({ ...i, actualStart: from.start }, today), ...from };
 }
 
 const plural = (n: number) => `${n} day${n === 1 ? "" : "s"}`;

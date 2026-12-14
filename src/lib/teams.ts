@@ -30,6 +30,8 @@ export const PERMISSIONS = {
   STORE_CREATOR: "Can create new stores",
   DESIGN_APPROVER: "Approves final designs (store layout, sign board)",
   SITE_PHOTOS: "Posts daily site photos for every store",
+  APX_PO: "Records the APX PO number",
+  SNAG_CLOSER: "Closes snags",
 } as const;
 export type PermissionKey = keyof typeof PERMISSIONS;
 export const PERMISSION_KEYS = Object.keys(PERMISSIONS) as PermissionKey[];
@@ -50,6 +52,12 @@ export const DESIGN_APPROVER = "DESIGN_APPROVER";
 /** Decided 21 Nov 2026: Manju (and the department doing the work) posts daily site photos. */
 export const SITE_PHOTOS = "SITE_PHOTOS";
 
+/** Decided 14 Dec 2026: the APX PO number is recorded by Manju, Mahesh and Shwetha. */
+export const APX_PO = "APX_PO";
+
+/** Decided 14 Dec 2026: Manju closes snags (after seeing the fix), with HQ as admin. */
+export const SNAG_CLOSER = "SNAG_CLOSER";
+
 /** Pseudo-team used in edit_teams: the store's assigned owner. */
 export const STORE_OWNER_TEAM = "STORE_OWNER";
 
@@ -58,8 +66,10 @@ export const STORE_OWNER_TEAM = "STORE_OWNER";
  * can enter or replace the values but not read them back. */
 export const SENSITIVE_VIEW_TEAMS: readonly string[] = ["ACCOUNTS"];
 
-/** SOP slide 11: the weekly RAG tracker is circulated to State Admin, ASM, SH/BH, Legal, Marketing and HO. */
-export const RAG_REPORT_TEAMS: readonly string[] = ["STATE_ADMIN", "ASM", "SALES", "BH", "LEGAL", "MARKETING", "HO"];
+/** Teams that may also see one KYC field. Decided 14 Dec 2026: Legal sees the landlord's PAN
+ * (not the Aadhaar or bank details). */
+export const SENSITIVE_FIELD_TEAMS: Readonly<Record<string, readonly string[]>> = { landlordPan: ["LEGAL"] };
+
 
 export function isTeamKey(k: string): k is TeamKey {
   return k in TEAMS;
@@ -73,4 +83,10 @@ export function teamLabel(k: string): string {
 
 export function teamsLabel(keys: readonly string[]): string {
   return keys.filter((k) => !isPermissionKey(k)).map(teamLabel).join(", ");
+}
+
+/** Who a list of teams means, permissions included: 'Accounts, people marked "Closes snags"'. */
+export function whoLabel(keys: readonly string[]): string {
+  const perms = keys.filter(isPermissionKey).map((k) => `people marked "${PERMISSIONS[k]}"`);
+  return [teamsLabel(keys), ...perms].filter(Boolean).join(", ");
 }

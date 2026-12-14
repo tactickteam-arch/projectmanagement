@@ -31,6 +31,9 @@ enum Floor {
   GROUND
   FIRST
   SECOND
+  THIRD
+  FOURTH
+  FIFTH
   OTHER
 }
 
@@ -81,6 +84,7 @@ model User {
 
   ownedStores         Store[]        @relation("StoreOwner")
   assignedModules     StoreModule[]  @relation("ModuleAssignee")
+  assignedSnags       Snag[]         @relation("SnagAssignee")
   approvedModules     StoreModule[]  @relation("ModuleApprover")
   updatedModules      StoreModule[]  @relation("ModuleUpdater")
   uploadedAttachments Attachment[]
@@ -286,9 +290,12 @@ model Notification {
   createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   /// When an e-mail copy went out (decided 21 Nov 2026: every alert also by e-mail). Null = not sent yet.
   emailedAt     DateTime?    @map("emailed_at") @db.Timestamptz(6)
+  /// When a WhatsApp copy went out (decided 14 Dec 2026: WhatsApp alerts too). Null = not sent yet.
+  whatsappedAt  DateTime?    @map("whatsapped_at") @db.Timestamptz(6)
 
   @@index([userId, isRead, createdAt])
   @@index([emailedAt, createdAt])
+  @@index([whatsappedAt, createdAt])
   @@map("notifications")
 }
 
@@ -327,6 +334,9 @@ model Snag {
   details    String?
   /// Department that fixes it (a key from src/lib/teams.ts)
   team       String
+  /// The one person responsible for fixing it (decided 14 Dec 2026). Null for snags logged before.
+  assigneeId String?    @map("assignee_id") @db.Uuid
+  assignee   User?      @relation("SnagAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   dueDate    DateTime?  @map("due_date") @db.Date
   status     SnagStatus @default(OPEN)
   raisedById String     @map("raised_by") @db.Uuid
@@ -346,6 +356,7 @@ model Snag {
   attachments Attachment[]
 
   @@index([storeId, status])
+  @@index([assigneeId])
   @@map("snags")
 }
 

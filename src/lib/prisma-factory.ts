@@ -13,7 +13,8 @@ export function createPrismaClient(connectionString = process.env.DATABASE_URL):
     connectionString,
     // DATABASE_SSL=disable is only for a local Postgres during development; Supabase always uses verified TLS.
     ssl: process.env.DATABASE_SSL === "disable" ? false : { ca: SUPABASE_ROOT_CA, rejectUnauthorized: true },
-    max: 10,
+    // Connections per server instance (DATABASE_POOL_MAX, default 10; 1 for a single-connection local database).
+    max: Math.min(50, Math.max(1, Number(process.env.DATABASE_POOL_MAX) || 10)),
     // The Supabase pooler closes idle client connections; retire ours first and keep TCP alive,
     // so a request never picks up a connection the server has already dropped.
     idleTimeoutMillis: 20_000,

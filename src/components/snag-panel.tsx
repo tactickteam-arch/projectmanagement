@@ -9,11 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { api, ApiError } from "@/lib/client-api";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { AssigneeSelect, splitByTeam, type AssigneeOption } from "./assignee-select";
 import { MAX, shrinkImage } from "./uploader";
 
 export type SnagItem = {
@@ -23,6 +24,8 @@ export type SnagItem = {
   details: string | null;
   team: string;
   teamLabel: string;
+  /** The one person responsible for fixing it (decided 14 Dec 2026); null for older snags. */
+  assignee: { id: string; name: string } | null;
   dueDate: string | null;
   overdue: boolean;
   status: "OPEN" | "FIXED" | "CLOSED";
@@ -38,6 +41,7 @@ export type SnagItem = {
   after: Media[];
   canFix: boolean;
   canClose: boolean;
+  canAssign: boolean;
   canDelete: boolean;
   canAddBefore: boolean;
 };
@@ -125,10 +129,33 @@ function MediaButtons({ onFiles, busy, video, label = "Photos" }: { onFiles: (f:
   );
 }
 
-function NewSnagForm({ storeId, teams, defaultStage, defaultDue, onDone }: { storeId: string; teams: { key: string; label: string }[]; defaultStage: SnagItem["stage"]; defaultDue: string; onDone: () => void }) {
+function NewSnagForm({
+  storeId,
+  teams,
+  people,
+  defaultStage,
+  defaultDue,
+  onDone,
+}: {
+  storeId: string;
+  teams: { key: string; label: string }[];
+  people: AssigneeOption[];
+  defaultStage: SnagItem["stage"];
+  defaultDue: string;
+  onDone: () => void;
+}) {
   const router = useRouter();
   const [stage, setStage] = useState<SnagItem["stage"]>(defaultStage);
   const [team, setTeam] = useState("");
+  const [assigneeId, setAssigneeId] = useState("");
+  const { inTeam, others } = splitByTeam(people, team ? [team] : []);
+
+  function chooseTeam(t: string) {
+    setTeam(t);
+    // One person in that department (or the store owner): choose them; they can still be changed.
+    const members = people.filter((p) => p.teams.includes(t));
+    setAssigneeId(members.length === 1 ? members[0].id : "");
+  }
   const [photos, setPhotos] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -136,12 +163,14 @@ function NewSnagForm({ storeId, teams, defaultStage, defaultDue, onDone }: { sto
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    if (!team) return setErrors({ team: "Choose who fixes it" });
+    if (!assigneeId) return setErrors({ assigneeId: "Choose the person responsible for fixing it" });
     if (!photos.length) return setErrors({ photos: "Add at least one photo of the snag" });
     setBusy(true);
     setErrors({});
     try {
       const { id } = await api<{ id: string }>(`/api/stores/${storeId}/snags`, {
-        body: { stage, team, title: String(f.get("title") ?? ""), details: String(f.get("details") ?? "") || null, dueDate: String(f.get("dueDate") ?? "") },
+        body: { stage, team, assigneeId, title: String(f.get("title") ?? ""), details: String(f.get("details") ?? "") || null, dueDate: String(f.get("dueDate") ?? "") },
       });
       const ok = await uploadAll(`/api/snags/${id}/files`, "snag_before", photos);
       toast.success(`Snag logged${ok < photos.length ? " — some photos failed, add them again" : ""}`);
@@ -181,7 +210,7 @@ function NewSnagForm({ storeId, teams, defaultStage, defaultDue, onDone }: { sto
       </div>
       <div className="space-y-1.5">
         <Label>Who fixes it *</Label>
-        <Select value={team} onValueChange={setTeam}>
+        <Select value={team} onValueChange={chooseTeam}>
           <SelectTrigger className="w-full">
             <SelectValue placeholder="Choose department" />
           </SelectTrigger>
@@ -194,6 +223,40 @@ function NewSnagForm({ storeId, teams, defaultStage, defaultDue, onDone }: { sto
           </SelectContent>
         </Select>
         {errors.team && <p className="text-xs text-destructive">{errors.team}</p>}
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="snag-assignee">Responsible person *</Label>
+        <Select value={assigneeId} onValueChange={setAssigneeId}>
+          <SelectTrigger id="snag-assignee" className="w-full overflow-hidden" aria-invalid={!!errors.assigneeId || undefined}>
+            <SelectValue placeholder={team ? "Choose the person" : "Choose the department first"}>
+              {assigneeId ? <span className="truncate">{people.find((p) => p.id === assigneeId)?.name}</span> : undefined}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {inTeam.length > 0 && (
+              <SelectGroup>
+                <SelectLabel>{teams.find((t) => t.key === team)?.label ?? "This department"}</SelectLabel>
+                {inTeam.map((o) => (
+                  <SelectItem key={o.id} value={o.id}>
+                    {o.name} <span className="text-muted-foreground">· {o.label}</span>
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            )}
+            {inTeam.length > 0 && others.length > 0 && <SelectSeparator />}
+            {others.length > 0 && (
+              <SelectGroup>
+                <SelectLabel>{inTeam.length ? "Everyone else on this store" : "People on this store"}</SelectLabel>
+                {others.map((o) => (
+                  <SelectItem key={o.id} value={o.id}>
+                    {o.name} <span className="text-muted-foreground">· {o.label}</span>
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            )}
+          </SelectContent>
+        </Select>
+        {errors.assigneeId && <p className="text-xs text-destructive">{errors.assigneeId}</p>}
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="snag-due">Fix by *</Label>
@@ -222,7 +285,7 @@ function NewSnagForm({ storeId, teams, defaultStage, defaultDue, onDone }: { sto
   );
 }
 
-function SnagCard({ s }: { s: SnagItem }) {
+function SnagCard({ s, people }: { s: SnagItem; people: AssigneeOption[] }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -264,6 +327,23 @@ function SnagCard({ s }: { s: SnagItem }) {
           <p className="text-xs text-muted-foreground">
             Logged by {s.raisedBy}, {formatDateTime(s.raisedAt)}
           </p>
+          {s.canAssign ? (
+            <div className="mt-1.5 flex items-center gap-2 text-xs">
+              <span className="text-muted-foreground">Responsible</span>
+              <AssigneeSelect
+                endpoint={`/api/snags/${s.id}/assignee`}
+                stepName={`the snag "${s.title}"`}
+                current={s.assignee}
+                options={people}
+                stepTeams={[s.team]}
+                teamGroupLabel={s.teamLabel}
+                allowNone={false}
+                className="w-48"
+              />
+            </div>
+          ) : (
+            <p className={cn("text-xs", s.assignee ? "text-foreground" : "text-amber-800")}>Responsible: {s.assignee?.name ?? "Not assigned"}</p>
+          )}
         </div>
         <Badge className={STATUS[s.status].className}>{STATUS[s.status].label}</Badge>
       </div>
@@ -350,6 +430,7 @@ export function SnagPanel({
   snags,
   canRaise,
   teams,
+  people,
   defaultStage,
   defaultDue,
 }: {
@@ -357,6 +438,8 @@ export function SnagPanel({
   snags: SnagItem[];
   canRaise: boolean;
   teams: { key: string; label: string }[];
+  /** Everyone who can see the store, for the responsible person. */
+  people: AssigneeOption[];
   defaultStage: SnagItem["stage"];
   /** Fix-by date offered for a new snag (today + 3 days). */
   defaultDue: string;
@@ -371,7 +454,7 @@ export function SnagPanel({
         <div>
           <CardTitle className="text-base">Snag list</CardTitle>
           <p className="mt-1 text-sm text-muted-foreground">
-            {open} open · {fixed} to check · {closed} closed. The soft launch waits until every snag is closed.
+            {open} open · {fixed} to check · {closed} closed. Manju closes a snag after seeing the fix. The soft launch waits until every snag is closed.
           </p>
         </div>
         {canRaise && !adding && (
@@ -381,11 +464,11 @@ export function SnagPanel({
         )}
       </CardHeader>
       <CardContent className="space-y-3">
-        {adding && <NewSnagForm storeId={storeId} teams={teams} defaultStage={defaultStage} defaultDue={defaultDue} onDone={() => setAdding(false)} />}
+        {adding && <NewSnagForm storeId={storeId} teams={teams} people={people} defaultStage={defaultStage} defaultDue={defaultDue} onDone={() => setAdding(false)} />}
         {snags.length ? (
           <ul className="space-y-3">
             {snags.map((s) => (
-              <SnagCard key={s.id} s={s} />
+              <SnagCard key={s.id} s={s} people={people} />
             ))}
           </ul>
         ) : (

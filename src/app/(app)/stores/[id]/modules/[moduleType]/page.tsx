@@ -8,7 +8,7 @@ import { DONE_BY_STYLE } from "@/components/launch-flow";
 import { ModuleForm, type PreKeyState } from "@/components/module-form";
 import { PageHeader } from "@/components/page-header";
 import { ApprovalBadge, ModuleStatusBadge, OverdueBadge } from "@/components/status-badge";
-import { PendingFromText, TatText } from "@/components/tracking-bits";
+import { PendingFromText, TatFrom, TatText } from "@/components/tracking-bits";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/dal";
@@ -17,7 +17,7 @@ import { displayValue } from "@/lib/field-display";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { getStoreDetailForPage, type ModuleView, type StoreDetail } from "@/lib/queries";
 import { listComments } from "@/lib/services/comments";
-import { teamLabel, teamsLabel } from "@/lib/teams";
+import { teamLabel, teamsLabel, whoLabel } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Step" };
@@ -103,7 +103,7 @@ export default async function ModulePage({ params }: PageProps<"/stores/[id]/mod
           <Responsibility m={m} store={store} />
           <StepInfo m={m} approver={approver} />
           {m.afterActions.map((a) => (
-            <AfterApprovalForm key={a.key} moduleId={m.id} approved={approved} action={{ ...a, teamsLabel: teamsLabel(a.teams) }} />
+            <AfterApprovalForm key={a.key} moduleId={m.id} approved={approved} action={{ ...a, teamsLabel: whoLabel(a.teams) }} />
           ))}
           <Card>
             <CardHeader>
@@ -210,6 +210,7 @@ function Responsibility({ m, store }: { m: ModuleView; store: StoreDetail }) {
           <TatText tat={t.tat} label={t.tatLabel} className="text-base" />
           {t.plannedDays !== null && <span className="text-xs text-muted-foreground">· plan {t.plannedDays} days</span>}
           {t.completedOn && t.daysLate !== null && t.daysLate > 0 && <span className="text-xs text-red-700">· {t.daysLate} day{t.daysLate === 1 ? "" : "s"} after the due date</span>}
+          {t.tat.kind !== "not_started" && <TatFrom fromToken={t.tatFromToken} start={t.tatStart} className="basis-full" />}
         </p>
       </CardContent>
     </Card>

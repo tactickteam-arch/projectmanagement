@@ -2,7 +2,7 @@ import type { ApprovalStatus, ModuleStatus, Role } from "@/generated/prisma/enum
 import { formatDateOnly, todayInIndia } from "@/lib/dates";
 import { missingPrerequisites } from "@/lib/module-rules";
 import { isDone, pendingGates } from "@/lib/status";
-import { STORE_OWNER_TEAM, teamLabel, teamsLabel } from "@/lib/teams";
+import { STORE_OWNER_TEAM, teamLabel, teamsLabel, whoLabel } from "@/lib/teams";
 import { getModuleDefinition } from "@/modules";
 
 /**
@@ -131,11 +131,11 @@ function own(step: StepForPending, people: readonly Person[], store: StoreRef): 
         stage: "record",
         names,
         ids: members.map((p) => p.id),
-        team: teamsLabel(gate.teams),
+        team: whoLabel(gate.teams),
         note: gate.label,
         viaStep: null,
         since: isoDay(step.approvedAt),
-        text: `${gate.label}${names.length ? `: ${joinNames(names)}` : ` (${teamsLabel(gate.teams)})`}`,
+        text: `${gate.label}${names.length ? `: ${joinNames(names)}` : ` (${whoLabel(gate.teams)})`}`,
       };
     }
   }

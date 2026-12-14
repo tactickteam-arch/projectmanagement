@@ -4,10 +4,11 @@ import { OverallStatus } from "@/generated/prisma/enums";
 import { handle, readJson } from "@/lib/api";
 import { requireApiUser } from "@/lib/auth/dal";
 import { stateName } from "@/lib/india-states";
-import { INR_FORMAT, xlsxResponse } from "@/lib/excel";
+import { INR_FORMAT } from "@/lib/excel";
+import { reportResponse } from "@/lib/pdf";
 import { listStoreSummaries } from "@/lib/queries";
 import { createStore } from "@/lib/services/stores";
-import { OVERALL_STATUS_LABELS } from "@/lib/status";
+import { OVERALL_STATUS_LABELS, TOTAL_STEPS } from "@/lib/status";
 
 const Filters = z.object({
   q: z.string().trim().max(100).optional(),
@@ -17,10 +18,10 @@ const Filters = z.object({
   ownerId: z.uuid().optional(),
   launchMonth: z.string().regex(/^\d{4}-\d{2}$/).optional(),
   sort: z.enum(["code", "name", "progress", "launch", "overdue"]).optional(),
-  format: z.enum(["json", "xlsx"]).optional(),
+  format: z.enum(["json", "xlsx", "pdf"]).optional(),
 });
 
-/** GET /api/stores — stores visible to the signed-in user; filters; ?format=xlsx exports. */
+/** GET /api/stores — stores visible to the signed-in user; filters; ?format=xlsx or ?format=pdf exports. */
 export async function GET(request: Request) {
   return handle(async () => {
     const user = await requireApiUser();
@@ -28,22 +29,22 @@ export async function GET(request: Request) {
     if (!parsed.success) return NextResponse.json({ error: "Invalid filter values." }, { status: 400 });
     const { format, ...filters } = parsed.data;
     const stores = await listStoreSummaries(user, filters);
-    if (format === "xlsx") {
-      return xlsxResponse("stores.xlsx", [
+    if (format === "xlsx" || format === "pdf") {
+      return reportResponse(format, "stores", "Stores", [
         {
           name: "Stores",
           columns: [
             { header: "Store code", key: "code", width: 20 },
             { header: "Name", key: "name", width: 30 },
             { header: "City", key: "city" },
-            { header: "State", key: "state" },
+            { header: "State", key: "state", pdf: false },
             { header: "Area", key: "area", width: 22 },
-            { header: "PIN code", key: "pincode", width: 10 },
-            { header: "Floor(s)", key: "floors", width: 28 },
+            { header: "PIN code", key: "pincode", width: 10, pdf: false },
+            { header: "Floor(s)", key: "floors", width: 28, pdf: false },
             { header: "Store owner", key: "owner", width: 28 },
             { header: "Overall status", key: "status", width: 20 },
             { header: "Progress %", key: "progress", width: 12 },
-            { header: "Steps done (of 13)", key: "approved", width: 14 },
+            { header: `Steps done (of ${TOTAL_STEPS})`, key: "approved", width: 14 },
             { header: "Keys received", key: "handover", width: 14 },
             { header: "Target launch", key: "target", width: 14 },
             { header: "Soft launch", key: "actual", width: 14 },

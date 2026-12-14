@@ -25,11 +25,23 @@ import { interiorsBudget, INTERIORS_COST_TYPES } from "@/lib/sop-rules";
 import { getStoreForUser, recalcStoreStatus } from "@/lib/services/stores";
 import { getTargetLaunchOffsetDays } from "@/lib/settings";
 import { isApproved, isDone, MODULE_STATUS_LABELS } from "@/lib/status";
-import { HIDDEN_VALUE, TEAM_KEYS, teamLabel, teamsLabel } from "@/lib/teams";
+import { HIDDEN_VALUE, TEAM_KEYS, teamLabel, teamsLabel, whoLabel } from "@/lib/teams";
 import { AFTER_KEY_TYPES, getModuleDefinition, KEY_HANDOVER, LOCATION_FILING, MODULE_DEFINITIONS, SOFT_LAUNCH } from "@/modules";
 import type { FieldDef, StoreSource } from "@/modules/types";
 
 type Tx = Prisma.TransactionClient;
+
+/**
+ * Locks the step's row for the rest of the transaction and checks nobody changed it since this
+ * request read it — two people (or a double click) saving, approving or recording at the same
+ * moment: the second one is told to refresh instead of overwriting or repeating the first.
+ */
+async function lockUnchanged(tx: Tx, mod: { id: string; updatedAt: Date }): Promise<void> {
+  const rows = await tx.$queryRaw<{ updated_at: Date }[]>`SELECT updated_at FROM store_modules WHERE id = ${mod.id}::uuid FOR UPDATE`;
+  if (!rows.length || rows[0].updated_at.getTime() !== mod.updatedAt.getTime()) {
+    throw conflict("Someone else changed this step a moment ago. Refresh the page to see the change, then try again.");
+  }
+}
 type StoreRow = {
   id: string;
   name: string;
@@ -249,6 +261,7 @@ export async function updateModule(user: CurrentUser, storeId: string, moduleTyp
   };
 
   return prisma.$transaction(async (tx) => {
+    await lockUnchanged(tx, mod);
     const updated = await tx.storeModule.update({ where: { id: mod.id }, data });
     const before = { ...mod, details: maskSensitive(fields, mod.details) } as unknown as Record<string, unknown>;
     const afterView = {
@@ -348,6 +361,7 @@ export async function decideModule(user: CurrentUser, moduleId: string, decision
 
   const approver = template.approverTeam ? teamLabel(template.approverTeam) : "HQ";
   return prisma.$transaction(async (tx) => {
+    await lockUnchanged(tx, mod);
     const updated = await tx.storeModule.update({
       where: { id: mod.id },
       data:
@@ -506,7 +520,7 @@ export async function setExpectedKeyDate(tx: Tx, store: { id: string; expectedKe
 }
 
 /** POST /api/modules/:id/after-approval — { action, values }: HO records the token advance payment,
- * Accounts / Purchase record the APX PO number. */
+ * Manju, Mahesh and Shwetha ("Records the APX PO number") record the APX PO number. */
 export const AfterApprovalInput = z.object({ action: z.string().min(1).max(40), values: z.record(z.string(), z.unknown()) });
 
 export async function recordAfterApproval(user: CurrentUser, moduleId: string, raw: unknown) {
@@ -515,7 +529,7 @@ export async function recordAfterApproval(user: CurrentUser, moduleId: string, r
   const { action: key, values } = AfterApprovalInput.parse(raw);
   const action = def?.afterApproval?.find((a) => a.key === key);
   if (!def || !action) throw notFound("Nothing to record for this step.");
-  if (!can.recordAfterApproval(user, store, action.teams)) throw forbidden(`Only ${teamsLabel(action.teams)} can record the ${action.label.toLowerCase()}.`);
+  if (!can.recordAfterApproval(user, store, action.teams)) throw forbidden(`Only ${whoLabel(action.teams)} can record the ${action.label.toLowerCase()}.`);
   if (!isApproved(mod)) throw conflict(`The ${action.label.toLowerCase()} can be recorded once ${def.displayName} is approved.`);
   const parsed = afterActionSchema(action.fields).safeParse(values);
   if (!parsed.success) {
@@ -532,6 +546,7 @@ export async function recordAfterApproval(user: CurrentUser, moduleId: string, r
   const nextDetails = { ...details, [key]: { ...data, recordedBy: user.name, recordedAt: new Date().toISOString() } };
   const paid = key === "payment" && typeof data.paidAmount === "number" ? { actualCost: data.paidAmount } : {};
   await prisma.$transaction(async (tx) => {
+    await lockUnchanged(tx, mod);
     const updated = await tx.storeModule.update({ where: { id: mod.id }, data: { details: nextDetails as Prisma.InputJsonObject, ...paid } });
     await logActivity(tx, {
       userId: user.id,

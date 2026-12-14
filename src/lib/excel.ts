@@ -3,7 +3,8 @@ import ExcelJS from "exceljs";
 
 export interface SheetSpec {
   name: string;
-  columns: { header: string; key: string; width?: number; numFmt?: string }[];
+  /** `pdf: false` leaves a column out of the PDF version (kept in Excel), to keep the PDF readable. */
+  columns: { header: string; key: string; width?: number; numFmt?: string; pdf?: boolean }[];
   rows: Record<string, string | number | null>[];
 }
 

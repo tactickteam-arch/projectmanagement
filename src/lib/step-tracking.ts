@@ -5,7 +5,7 @@ import { missingPrerequisites } from "@/lib/module-rules";
 import { activePeople } from "@/lib/people";
 import { pendingFromAll, stepStatusLabel, type PendingFrom, type Person } from "@/lib/responsibility";
 import { isDone, isOverdue } from "@/lib/status";
-import { computeTat, daysLate, plannedDays, tatDays, tatLabel, type Tat } from "@/lib/tat";
+import { daysLate, plannedDays, stepTat, tatDays, tatLabel, tokenAdvanceDoneOn, type Tat } from "@/lib/tat";
 import { teamsLabel } from "@/lib/teams";
 import { getModuleDefinition, MODULE_TYPES, moduleOrder } from "@/modules";
 
@@ -73,6 +73,10 @@ export interface TrackedStep {
   /** Due date = planned end. */
   plannedEnd: string | null;
   actualStart: string | null;
+  /** Date the TAT is counted from: the token advance date (steps after it) or the actual start. */
+  tatStart: string | null;
+  /** The TAT is counted from the token advance (decided 14 Dec 2026). */
+  tatFromToken: boolean;
   /** Completion date used for the TAT (actual end, or the day it was marked Completed). */
   completedOn: string | null;
   tat: Tat;
@@ -115,10 +119,15 @@ export function trackSteps(store: TrackedStore, templates: readonly TemplateRef[
     people,
     store,
   );
+  const tokenOn = tokenAdvanceDoneOn(modules);
   return modules
     .map((m) => {
       const t = byType.get(m.moduleType) as TemplateRef;
-      const tat = computeTat({ status: m.status, actualStart: iso(m.actualStart), actualEnd: iso(m.actualEnd), completedAt: m.completedAt?.toISOString() ?? null }, todayStr);
+      const { tat, start: tatStart, fromToken } = stepTat(
+        { moduleType: m.moduleType, status: m.status, actualStart: iso(m.actualStart), actualEnd: iso(m.actualEnd), completedAt: m.completedAt?.toISOString() ?? null },
+        tokenOn,
+        todayStr,
+      );
       const done = isDone(m);
       const waiting = m.status === "NOT_STARTED" && missingPrerequisites(m.moduleType, modules).length > 0;
       const plannedEnd = iso(m.plannedEnd);
@@ -139,11 +148,14 @@ export function trackSteps(store: TrackedStore, templates: readonly TemplateRef[
         plannedStart: iso(m.plannedStart),
         plannedEnd,
         actualStart: iso(m.actualStart),
+        tatStart,
+        tatFromToken: fromToken,
         completedOn: tat.kind === "completed" ? tat.end : null,
         tat,
         tatLabel: tatLabel(tat),
         tatDays: tatDays(tat),
-        plannedDays: plannedDays(iso(m.plannedStart), plannedEnd),
+        // Days the plan allows, counted from the same day as the TAT.
+        plannedDays: plannedDays(fromToken ? tatStart : iso(m.plannedStart), plannedEnd),
         daysLate: tat.kind === "completed" || isOverdue(m.plannedEnd, m.status, today) ? daysLate(tat, plannedEnd, todayStr) : plannedEnd ? 0 : null,
         overdue: isOverdue(m.plannedEnd, m.status, today),
         blockerReason: m.blockerReason,

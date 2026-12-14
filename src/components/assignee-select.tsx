@@ -19,29 +19,43 @@ export interface AssigneeOption {
 
 const NONE = "__none__";
 
+/** People of the given teams first, then everyone else (for the responsible-person lists). */
+export function splitByTeam(options: AssigneeOption[], teams: readonly string[]) {
+  const inTeam = options.filter((o) => o.teams.some((t) => teams.includes(t)));
+  return { inTeam, others: options.filter((o) => !inTeam.includes(o)) };
+}
+
 /**
- * Choose the person responsible for a step (HQ, the regional manager or a store creator). People in
- * the step's own teams are listed first; anyone who can see the store can be chosen.
+ * Choose the person responsible for a step (HQ, the regional manager or a store creator) or for a
+ * snag (`endpoint`). People in the step's own teams are listed first; anyone who can see the store
+ * can be chosen.
  */
 export function AssigneeSelect({
   moduleId,
+  endpoint,
   stepName,
   current,
   options,
   stepTeams,
+  teamGroupLabel = "This step's team",
+  allowNone = true,
   className,
 }: {
-  moduleId: string;
+  moduleId?: string;
+  /** PATCH target; defaults to the step's /api/modules/:id/assignee. */
+  endpoint?: string;
   stepName: string;
   current: { id: string; name: string } | null;
   options: AssigneeOption[];
   stepTeams: readonly string[];
+  teamGroupLabel?: string;
+  /** Offer "Not assigned" (steps); snags always need a person. */
+  allowNone?: boolean;
   className?: string;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
-  const inTeam = options.filter((o) => o.teams.some((t) => stepTeams.includes(t)));
-  const others = options.filter((o) => !inTeam.includes(o));
+  const { inTeam, others } = splitByTeam(options, stepTeams);
   // A responsible person who can no longer see the store (or is inactive) still shows by name.
   const missing = current && !options.some((o) => o.id === current.id) ? current : null;
 
@@ -50,7 +64,7 @@ export function AssigneeSelect({
     if (assigneeId === (current?.id ?? null)) return;
     setBusy(true);
     try {
-      await api(`/api/modules/${moduleId}/assignee`, {
+      await api(endpoint ?? `/api/modules/${moduleId}/assignee`, {
         method: "PATCH",
         body: { assigneeId },
       });
@@ -79,13 +93,21 @@ export function AssigneeSelect({
         )}
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value={NONE}>Not assigned</SelectItem>
+        {allowNone ? (
+          <SelectItem value={NONE}>Not assigned</SelectItem>
+        ) : (
+          !current && (
+            <SelectItem value={NONE} disabled>
+              Not assigned
+            </SelectItem>
+          )
+        )}
         {missing && <SelectItem value={missing.id}>{missing.name}</SelectItem>}
         {inTeam.length > 0 && (
           <>
-            <SelectSeparator />
+            {(allowNone || !current || missing) && <SelectSeparator />}
             <SelectGroup>
-              <SelectLabel>This step&apos;s team</SelectLabel>
+              <SelectLabel>{teamGroupLabel}</SelectLabel>
               {inTeam.map((o) => (
                 <SelectItem key={o.id} value={o.id}>
                   {o.name} <span className="text-muted-foreground">· {o.label}</span>
@@ -96,7 +118,7 @@ export function AssigneeSelect({
         )}
         {others.length > 0 && (
           <>
-            <SelectSeparator />
+            {(inTeam.length > 0 || allowNone || !current || missing) && <SelectSeparator />}
             <SelectGroup>
               <SelectLabel>Everyone else on this store</SelectLabel>
               {others.map((o) => (

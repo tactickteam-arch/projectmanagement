@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { handle } from "@/lib/api";
 import { requireApiUser } from "@/lib/auth/dal";
-import { xlsxResponse } from "@/lib/excel";
+import { exportFormat, reportResponse } from "@/lib/pdf";
 import { stateName } from "@/lib/india-states";
 import { ragReport } from "@/lib/queries";
 import { OVERALL_STATUS_LABELS, RAG_LABELS, type Rag } from "@/lib/status";
@@ -10,13 +10,14 @@ import type { OverallStatus } from "@/generated/prisma/enums";
 
 const label = (r: Rag | null) => (r ? RAG_LABELS[r] : "—");
 
-/** GET /api/reports/rag — weekly RAG rollout tracker (SOP slide 11); ?format=xlsx. */
+/** GET /api/reports/rag — weekly RAG rollout tracker (SOP slide 11); ?format=xlsx or ?format=pdf. */
 export async function GET(request: Request) {
   return handle(async () => {
     const user = await requireApiUser(["SUPER_ADMIN", "REGIONAL_MANAGER", "TEAM_MEMBER"]);
     const rows = await ragReport(user);
-    if (new URL(request.url).searchParams.get("format") === "xlsx") {
-      return xlsxResponse("weekly-rag.xlsx", [
+    const format = exportFormat(new URL(request.url).searchParams.get("format"));
+    if (format) {
+      return reportResponse(format, "weekly-rag", "Weekly RAG rollout tracker", [
         {
           name: "Weekly RAG",
           columns: [

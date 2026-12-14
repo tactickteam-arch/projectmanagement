@@ -1,11 +1,11 @@
-import { AlertTriangle, ClipboardList, Download, Hourglass, ListChecks, UserX } from "lucide-react";
+import { AlertTriangle, ClipboardList, Hourglass, ListChecks, UserX } from "lucide-react";
 import Link from "next/link";
 import { ActivityFilters } from "@/components/activity-filters";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { OverdueBadge } from "@/components/status-badge";
-import { PendingFromText, StepDates, TatText } from "@/components/tracking-bits";
-import { Button } from "@/components/ui/button";
+import { PendingFromText, StepDates, TatFrom, TatText } from "@/components/tracking-bits";
+import { ExportButtons } from "@/components/export-buttons";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/dal";
 import { activityReport, parseActivityFilters } from "@/lib/queries";
@@ -22,7 +22,6 @@ export default async function ActivityReportPage({ searchParams }: PageProps<"/h
   const filters = parseActivityFilters((k) => (typeof sp[k] === "string" ? (sp[k] as string) : undefined));
   const report = await activityReport(user, filters);
   const qs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v) as [string, string][]);
-  qs.set("format", "xlsx");
   const shown = report.rows.slice(0, MAX_ROWS);
   const multiStore = new Set(report.rows.map((r) => r.store.id)).size > 1;
 
@@ -33,11 +32,7 @@ export default async function ActivityReportPage({ searchParams }: PageProps<"/h
         title="Activity report"
         description="Every step of every store: who is responsible, who it is pending from, start, due and completion dates, status and TAT (completion date − start date). Use it to follow up pending work, see where delays sit and how each person is doing."
         actions={
-          <Button asChild variant="outline" size="sm">
-            <a href={`/api/reports/activities?${qs.toString()}`}>
-              <Download className="size-4" /> Export to Excel
-            </a>
-          </Button>
+          <ExportButtons href={`/api/reports/activities${qs.size ? `?${qs.toString()}` : ""}`} />
         }
       />
 
@@ -159,6 +154,7 @@ export default async function ActivityReportPage({ searchParams }: PageProps<"/h
                       </td>
                       <td className="px-3 py-2.5">
                         <TatText tat={r.tat} label={r.tatLabel} />
+                        {r.tat.kind !== "not_started" && <TatFrom fromToken={r.tatFromToken} start={r.tatStart} />}
                       </td>
                     </tr>
                   ))}

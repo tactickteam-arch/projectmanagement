@@ -1,8 +1,8 @@
-import { CheckCircle2, Download } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { ModuleStatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
+import { ExportButtons } from "@/components/export-buttons";
 import { PendingFromText } from "@/components/tracking-bits";
 import { Card } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/dal";
@@ -22,11 +22,7 @@ export default async function DelaysPage() {
         title="Delays report"
         description="Overdue SOP steps — planned end date has passed and the step is not Completed — sorted by days overdue, with the person responsible and who the step is pending from. The owning team and the responsible person get a delay alert every day."
         actions={
-          <Button asChild variant="outline" size="sm">
-            <a href="/api/reports/delays?format=xlsx">
-              <Download className="size-4" /> Export to Excel
-            </a>
-          </Button>
+          <ExportButtons href="/api/reports/delays" />
         }
       />
       {rows.length === 0 ? (

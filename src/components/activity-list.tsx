@@ -1,6 +1,6 @@
 import { ACTION_LABELS } from "@/lib/activity";
 import { floorLabel } from "@/lib/floors";
-import { formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { OVERALL_STATUS_LABELS, MODULE_STATUS_LABELS } from "@/lib/status";
 
 interface Entry {
@@ -51,6 +51,7 @@ function fmt(key: string, v: unknown): string {
   if (key === "floors" && Array.isArray(v)) return v.length ? v.map((f) => floorLabel(f)).join(", ") : "—";
   if (key === "floor") return floorLabel(v as Parameters<typeof floorLabel>[0]);
   if (typeof v === "object") return "updated";
+  if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) return formatDate(v);
   return String(v).slice(0, 80);
 }
 
@@ -82,6 +83,15 @@ function describe(e: Entry, moduleNames: Record<string, string>): string {
   if (e.action === "module.assigned") {
     return `${base}${mod ? ` · ${mod}` : ""}: ${String(ov.responsible ?? "Not assigned")} → ${String(nv.responsible ?? "Not assigned")}`;
   }
+  if (e.action.startsWith("snag.")) {
+    const v = e.action === "snag.removed" ? ov : nv;
+    const who = e.action === "snag.assigned" ? `: ${String(ov.responsible ?? "Not assigned")} → ${String(nv.responsible ?? "Not assigned")}` : "";
+    const extra = e.action === "snag.raised" ? [nv.team && `${String(nv.team)} fixes it`, nv.responsible && `responsible ${String(nv.responsible)}`, nv.due && `by ${fmt("dueDate", nv.due)}`].filter(Boolean).join(", ") : "";
+    return `${base} — “${String(v.title ?? "")}”${who}${extra ? ` (${extra})` : ""}${nv.note ? ` — ${String(nv.note)}` : ""}`;
+  }
+  if (e.action === "design.approved" || e.action === "design.unlocked") return `${base}${nv.design ? ` · ${String(nv.design)}` : ""} — ${String(nv.fileName ?? "")}`;
+  if (e.action === "site_update.added") return `${base}${nv.step ? ` · ${String(nv.step)}` : ""}${nv.note ? ` — ${String(nv.note)}` : ""}`;
+  if (e.action === "store.expected_keys") return `${base}: ${fmt("expectedKeyDate", ov.expectedKeyDate)} → ${fmt("expectedKeyDate", nv.expectedKeyDate)}`;
   if (e.action === "comment.added") return `${base}${mod ? ` on ${mod}` : ""} — “${String(nv.text ?? "")}”`;
   if (e.action === "key_handover.recorded") return `${base} — ${String(nv.keyHandoverDate ?? "")}, received by ${String(nv.receivedBy ?? "")}`;
   return `${base}${mod ? ` · ${mod}` : ""}`;

@@ -7,7 +7,8 @@ import { stateCodeFromName } from "../src/lib/india-states";
 import { checkModuleRules, type ModuleRuleInput } from "../src/lib/module-rules";
 import { combine, parseIndiaPost, parseNominatim, PIN_RE } from "../src/lib/pincode";
 import { defaultAssignee, joinNames, pendingFromAll, stepStatusLabel, teamMembers, type Person, type StepForPending } from "../src/lib/responsibility";
-import { computeTat, daysLate, plannedDays, tatDays, tatLabel } from "../src/lib/tat";
+import { computeTat, daysLate, plannedDays, stepTat, tatDays, tatLabel, tatStartOf, tokenAdvanceDoneOn } from "../src/lib/tat";
+import { templateParam, waNumber, whatsappSummary } from "../src/lib/whatsapp";
 import { MODULE_DEFINITIONS } from "../src/modules";
 
 // Decisions after the 1 Dec 2026 demo: responsible person + pending from + TAT per step, floors as
@@ -63,6 +64,41 @@ describe("TAT = completion date − start date", () => {
     const open = computeTat({ status: "IN_PROGRESS", actualStart: "2026-12-01", actualEnd: null }, today);
     assert.equal(daysLate(open, "2026-12-01", today), 3);
     assert.equal(daysLate(open, null, today), null);
+  });
+});
+
+describe("TAT starts once the token advance is done (14 Dec 2026)", () => {
+  const token = (over: Record<string, unknown> = {}) => ({
+    moduleType: "TOKEN_ADVANCE",
+    status: "COMPLETED" as const,
+    approvalStatus: "APPROVED" as const,
+    details: { payment: { paidOn: "2026-12-05", utr: "UTR1" } },
+    ...over,
+  });
+
+  it("the token advance date is HO's payment date, only once the step is done", () => {
+    assert.equal(tokenAdvanceDoneOn([token()]), "2026-12-05");
+    assert.equal(tokenAdvanceDoneOn([token({ details: {} })]), null, "approved, HO payment not recorded yet");
+    assert.equal(tokenAdvanceDoneOn([token({ approvalStatus: "PENDING" })]), null);
+    assert.equal(tokenAdvanceDoneOn([token({ status: "IN_PROGRESS", approvalStatus: "NONE" })]), null);
+    assert.equal(tokenAdvanceDoneOn([]), null);
+  });
+
+  it("later steps count from the token advance; the first three steps keep their own start", () => {
+    assert.deepEqual(tatStartOf("SITE_FURNITURE", "2026-12-09", "2026-12-05"), { start: "2026-12-05", fromToken: true });
+    assert.deepEqual(tatStartOf("KEY_HANDOVER", null, "2026-12-05"), { start: "2026-12-05", fromToken: true });
+    assert.deepEqual(tatStartOf("LEGAL_STATUTORY", "2026-12-03", "2026-12-05"), { start: "2026-12-03", fromToken: false }, "started before the token advance");
+    for (const t of ["LOCATION_FILING", "LANDLORD_CHECK", "TOKEN_ADVANCE"]) assert.deepEqual(tatStartOf(t, "2026-12-01", "2026-12-05"), { start: "2026-12-01", fromToken: false }, t);
+    assert.deepEqual(tatStartOf("SITE_FURNITURE", "2026-12-09", null), { start: "2026-12-09", fromToken: false }, "token advance not done yet");
+  });
+
+  it("TAT figures follow the new start; not started stays Not Started", () => {
+    const run = (status: "COMPLETED" | "IN_PROGRESS" | "NOT_STARTED", actualStart: string | null, actualEnd: string | null) =>
+      stepTat({ moduleType: "SITE_FURNITURE", status, actualStart, actualEnd }, "2026-12-05", "2026-12-14");
+    assert.equal(tatLabel(run("COMPLETED", "2026-12-09", "2026-12-12").tat), "7 days");
+    assert.equal(tatLabel(run("IN_PROGRESS", "2026-12-09", null).tat), "9 days so far");
+    assert.equal(tatLabel(run("NOT_STARTED", null, null).tat), "Not Started");
+    assert.equal(tatLabel(run("COMPLETED", "2026-12-02", "2026-12-04").tat), "2 days", "started (and finished) before the token advance");
   });
 });
 
@@ -232,6 +268,8 @@ describe("floors (multi-select)", () => {
     assert.equal(floorsLabel(["FIRST", "GROUND"], null), "Ground Floor, First Floor");
     assert.equal(floorsLabel(["GROUND", "OTHER"], " Mezzanine "), "Ground Floor, Other: Mezzanine");
     assert.equal(floorsLabel([], null), null);
+    assert.deepEqual(sortFloors(["FIFTH", "OTHER", "THIRD", "FOURTH", "GROUND"]), ["GROUND", "THIRD", "FOURTH", "FIFTH", "OTHER"]);
+    assert.equal(floorsLabel(["FIFTH", "THIRD"], null), "Third Floor, Fifth Floor");
   });
 
   it("stores saved before 4 Dec 2026 show their single floor", () => {
@@ -243,6 +281,8 @@ describe("floors (multi-select)", () => {
   it("the legacy single floor column gets a value the older app version knows", () => {
     assert.equal(legacyFloor(["SECOND", "FIRST"]), "FIRST");
     assert.equal(legacyFloor(["SECOND"]), "OTHER");
+    assert.equal(legacyFloor(["FIFTH", "THIRD"]), "OTHER");
+    assert.equal(legacyFloor(["FOURTH", "GROUND"]), "GROUND");
     assert.equal(legacyFloor([]), null);
   });
 });
@@ -307,5 +347,31 @@ describe("PIN code lookup", () => {
     assert.equal(stateCodeFromName("Orissa"), "OD");
     assert.equal(stateCodeFromName("Atlantis"), null);
     assert.equal(stateCodeFromName(null), null);
+  });
+});
+
+describe("WhatsApp alerts (14 Dec 2026)", () => {
+  it("mobile numbers in international form; anything else is skipped", () => {
+    assert.equal(waNumber("9845012345"), "919845012345");
+    assert.equal(waNumber("+91 98450 12345"), "919845012345");
+    assert.equal(waNumber("09845012345"), "919845012345");
+    assert.equal(waNumber("919845012345"), "919845012345");
+    assert.equal(waNumber("+971501234567"), "971501234567");
+    assert.equal(waNumber("0802345678"), null, "landline");
+    assert.equal(waNumber("12345"), null);
+    assert.equal(waNumber(null), null);
+  });
+
+  it("template variables: one line, no long runs of spaces, capped", () => {
+    assert.equal(templateParam("Snag raised\n\tat  SGM-KA-0001     now"), "Snag raised at SGM-KA-0001 now");
+    assert.equal(templateParam(""), "-");
+    const long = templateParam("x".repeat(2000));
+    assert.equal(long.length, 900);
+    assert.ok(long.endsWith("…"));
+  });
+
+  it("one message per person: the alert, or a numbered list", () => {
+    assert.equal(whatsappSummary(["Step approved"]), "Step approved");
+    assert.equal(whatsappSummary(["A", "B"]), "2 new alerts: (1) A (2) B");
   });
 });

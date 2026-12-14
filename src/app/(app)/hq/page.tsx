@@ -1,11 +1,11 @@
-import { AlertTriangle, Ban, ClipboardCheck, Download, IndianRupee, Rocket, Store } from "lucide-react";
+import { AlertTriangle, Ban, ClipboardCheck, IndianRupee, Rocket, Store } from "lucide-react";
 import Link from "next/link";
 import { PipelineChart } from "@/components/charts";
 import { DashboardFilters } from "@/components/dashboard-filters";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { GridLegend, StoreGrid } from "@/components/store-grid";
-import { Button } from "@/components/ui/button";
+import { ExportButtons } from "@/components/export-buttons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { OverallStatus } from "@/generated/prisma/enums";
 import { requirePageUser } from "@/lib/auth/dal";
@@ -42,7 +42,6 @@ export default async function HqDashboard({ searchParams }: PageProps<"/hq">) {
   ]);
   const cities = [...new Set(allStores.map((s) => s.city))].sort();
   const exportQs = new URLSearchParams(Object.entries(filters).filter(([, v]) => v) as [string, string][]);
-  exportQs.set("format", "xlsx");
 
   const chartData = [
     { label: "Location filing", count: summary.byStatus.find((b) => b.status === "NONE")?.count ?? 0 },
@@ -57,11 +56,7 @@ export default async function HqDashboard({ searchParams }: PageProps<"/hq">) {
           user.role === "SUPER_ADMIN" || !user.regionStates.length ? "All new outlets across India, step by step through the launch flow." : `Stores in your region (${user.regionStates.join(", ")}).`
         }
         actions={
-          <Button asChild variant="outline" size="sm">
-            <a href={`/api/stores?${exportQs.toString()}`}>
-              <Download className="size-4" /> Export to Excel
-            </a>
-          </Button>
+          <ExportButtons href={`/api/stores${exportQs.size ? `?${exportQs.toString()}` : ""}`} />
         }
       />
 

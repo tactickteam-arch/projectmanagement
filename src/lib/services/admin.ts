@@ -15,16 +15,20 @@ import type { FieldDef } from "@/modules/types";
 const password = z.string().min(8, "Password must be at least 8 characters").max(200);
 const teams = z.array(z.string().refine((k) => isTeamKey(k) || isPermissionKey(k), "Unknown team")).max(20);
 
+/** Mobile number; WhatsApp alerts go to it once WhatsApp is set up (decided 14 Dec 2026). */
+const phone = z
+  .string()
+  .trim()
+  .transform((p) => p.replace(/[\s-]/g, ""))
+  .pipe(z.string().regex(/^\+?\d{10,13}$/, "Enter a valid mobile number, e.g. 98450 12345 or +91 98450 12345"))
+  .optional()
+  .nullable()
+  .or(z.literal("").transform(() => null));
+
 export const CreateUserInput = z.object({
   name: z.string().trim().min(2, "Name is required").max(120),
   email: z.email("Enter a valid e-mail").transform((e) => e.trim().toLowerCase()),
-  phone: z
-    .string()
-    .trim()
-    .regex(/^\+?\d{10,13}$/, "Enter a valid phone number")
-    .optional()
-    .nullable()
-    .or(z.literal("").transform(() => null)),
+  phone,
   role: z.enum(["SUPER_ADMIN", "REGIONAL_MANAGER", "STORE_OWNER", "TEAM_MEMBER"]),
   regionStates: z.array(z.string().refine(isStateCode, "Unknown state")).default([]),
   teams: teams.default([]),
@@ -37,7 +41,8 @@ export const UpdateUserInput = z.object({
   regionStates: z.array(z.string().refine(isStateCode, "Unknown state")).optional(),
   teams: teams.optional(),
   password: password.optional(),
-  name: z.string().trim().min(2).max(120).optional(),
+  name: z.string().trim().min(2, "Name is required").max(120).optional(),
+  phone,
 });
 
 export async function listUsers(user: CurrentUser) {
@@ -92,8 +97,14 @@ export async function updateUser(user: CurrentUser, userId: string, raw: unknown
     if (target.role === "TEAM_MEMBER" && input.teams.length === 0) throw badRequest("A Sangeetha team member needs at least one team.");
     data.teams = input.teams;
   }
+  if (input.phone !== undefined) data.phone = input.phone;
   if (input.password) data.passwordHash = await bcrypt.hash(input.password, 12);
-  await prisma.user.update({ where: { id: userId }, data });
+  try {
+    await prisma.user.update({ where: { id: userId }, data });
+  } catch (e) {
+    if ((e as { code?: string }).code === "P2002") throw conflict("Another user already has this phone number.");
+    throw e;
+  }
 }
 
 /** Settings → steps: schedule defaults, who fills in / approves the step, checklist items. */

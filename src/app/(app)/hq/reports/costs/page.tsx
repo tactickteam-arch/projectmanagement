@@ -1,9 +1,8 @@
-import { Download } from "lucide-react";
 import Link from "next/link";
 import { CostChart } from "@/components/charts";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
-import { Button } from "@/components/ui/button";
+import { ExportButtons } from "@/components/export-buttons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/dal";
 import { formatINR } from "@/lib/format";
@@ -33,11 +32,7 @@ export default async function CostsPage() {
         title="Cost report"
         description="Estimated vs actual cost per store and per launch step, from the cost fields on each step."
         actions={
-          <Button asChild variant="outline" size="sm">
-            <a href="/api/reports/costs?format=xlsx">
-              <Download className="size-4" /> Export to Excel
-            </a>
-          </Button>
+          <ExportButtons href="/api/reports/costs" />
         }
       />
       <div className="grid gap-3 sm:grid-cols-3">

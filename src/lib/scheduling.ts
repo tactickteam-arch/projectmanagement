@@ -2,8 +2,9 @@ import { getModuleDefinition } from "@/modules";
 import type { ScheduleAnchor } from "@/modules/types";
 import { addDays } from "./dates";
 
-/** 13-week chart (slide 10): keys in week 8, soft launch in week 13 → 5 weeks after the keys. */
-export const DEFAULT_TARGET_LAUNCH_OFFSET_DAYS = 35;
+/** Days from the keys (Day 0) to the soft launch. The 13-week chart (slide 10) shows 35; Sangeetha
+ * confirmed 38 on 14 Dec 2026 (departments still finish by Day 35, then 3 days to the launch). */
+export const DEFAULT_TARGET_LAUNCH_OFFSET_DAYS = 38;
 /** "13-week rollout framework": before the keys, target soft launch = store created + 13 weeks. */
 export const ROLLOUT_WEEKS = 13;
 /** Until the MOU sheet gives the expected key date (point 11), keys are planned for week 8. */

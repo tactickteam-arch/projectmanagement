@@ -256,7 +256,9 @@ export function ModuleForm({
       <Card>
         <CardHeader>
           <CardTitle className="text-base">Status &amp; schedule</CardTitle>
-          <CardDescription>Planned dates follow the 13-week chart{m.group === "track" || m.group === "site" ? " from Day 0 (key handover)" : m.group === "prekey" && m.code !== "Q" ? " back from the expected key date" : ""}; you can change them. TAT = actual end − actual start{m.requireActualEnd ? " (the actual start is set to today when work starts, if empty)" : " (if empty, the actual start is set to today when work starts and the actual end when you mark the step done)"}.</CardDescription>
+          <CardDescription>Planned dates follow the 13-week chart{m.group === "track" || m.group === "site" ? " from Day 0 (key handover)" : m.group === "prekey" && m.code !== "Q" ? " back from the expected key date" : ""}; you can change them. TAT = actual end − actual start{m.requireActualEnd ? " (the actual start is set to today when work starts, if empty)" : " (if empty, the actual start is set to today when work starts and the actual end when you mark the step done)"}
+            {["LOCATION_FILING", "LANDLORD_CHECK", "TOKEN_ADVANCE"].includes(m.moduleType) ? "" : ". Once the token advance is done, the TAT counts from that day (or from the actual start, if earlier)"}.
+          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           {!readOnly && (

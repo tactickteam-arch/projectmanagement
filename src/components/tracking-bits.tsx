@@ -44,6 +44,12 @@ export function TatText({ tat, label, className }: { tat: Tat; label: string; cl
   );
 }
 
+/** "from token advance (12 Dec 2026)": the step's TAT is counted from the token advance (14 Dec 2026 rule). */
+export function TatFrom({ fromToken, start, className }: { fromToken: boolean; start: string | null; className?: string }) {
+  if (!fromToken || !start) return null;
+  return <span className={cn("block text-xs whitespace-nowrap text-muted-foreground", className)}>from token advance ({formatDate(start)})</span>;
+}
+
 /** One line for step cards: responsible person · TAT. */
 export function ResponsibleLine({ name, tat, tatLabel, pending, className }: { name: string | null; tat: Tat; tatLabel: string; pending?: PendingFrom | null; className?: string }) {
   const elsewhere = pending && pending.stage !== "work" && pending.names.length ? pending : null;

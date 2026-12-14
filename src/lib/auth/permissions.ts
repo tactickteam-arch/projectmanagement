@@ -1,4 +1,4 @@
-import { DESIGN_APPROVER, SENSITIVE_VIEW_TEAMS, SITE_PHOTOS, STORE_CREATOR, STORE_OWNER_TEAM } from "@/lib/teams";
+import { DESIGN_APPROVER, SENSITIVE_FIELD_TEAMS, SENSITIVE_VIEW_TEAMS, SITE_PHOTOS, SNAG_CLOSER, STORE_CREATOR, STORE_OWNER_TEAM } from "@/lib/teams";
 import { canViewStore, type AccessSubject } from "./access";
 
 /**
@@ -41,22 +41,30 @@ export const can = {
     if (u.role === "STORE_OWNER" || !step.approverTeam) return false;
     return canViewStore(u, s) && inTeams(u, [step.approverTeam]);
   },
-  /** See a landlord's KYC and bank details: Accounts only. Everyone else (HQ included) sees them
+  /** See a landlord's KYC and bank details: Accounts (and Legal for the PAN). Everyone else (HQ included) sees them
    * hidden; the teams that fill in the step can still enter or replace them. */
   viewSensitive: (u: AccessSubject, s: StoreRef) => u.role !== "STORE_OWNER" && canViewStore(u, s) && inTeams(u, SENSITIVE_VIEW_TEAMS),
+  /** See one KYC field: Accounts (all of them), or a team allowed that field (Legal: the PAN). */
+  viewSensitiveField: (u: AccessSubject, s: StoreRef, key: string) =>
+    u.role !== "STORE_OWNER" && canViewStore(u, s) && inTeams(u, [...SENSITIVE_VIEW_TEAMS, ...(SENSITIVE_FIELD_TEAMS[key] ?? [])]),
   /** Approve (lock) or unlock the final version of a design: Sumanth ("Approves final designs"), and HQ as admin. */
   approveDesign: (u: AccessSubject, s: StoreRef) =>
     u.role === "SUPER_ADMIN" || (u.role !== "STORE_OWNER" && canViewStore(u, s) && inTeams(u, [DESIGN_APPROVER])),
   /** Log a snag: anyone who can see the store (owner, staff, HQ). */
   raiseSnag: (u: AccessSubject, s: StoreRef) => canViewStore(u, s),
-  /** Fix a snag (upload the "after" photo or video): the department it is assigned to, the store
-   * owner, the person who logged it, and HQ. */
-  fixSnag: (u: AccessSubject & { id: string }, s: StoreRef, snag: { team: string; raisedById: string }) =>
+  /** Fix a snag (upload the "after" photo or video): its responsible person, the department it is
+   * assigned to, the store owner, the person who logged it, and HQ. */
+  fixSnag: (u: AccessSubject & { id: string }, s: StoreRef, snag: { team: string; raisedById: string; assigneeId?: string | null }) =>
     u.role === "SUPER_ADMIN" ||
-    (canViewStore(u, s) && (u.id === snag.raisedById || (u.role === "STORE_OWNER" ? s.ownerId === u.id : inTeams(u, [snag.team])))),
-  /** Close a snag after seeing the fix (or send it back): the person who logged it, RK, and HQ. */
-  closeSnag: (u: AccessSubject & { id: string }, s: StoreRef, snag: { raisedById: string }) =>
-    u.role === "SUPER_ADMIN" || (canViewStore(u, s) && (u.id === snag.raisedById || (u.role !== "STORE_OWNER" && inTeams(u, ["RK"])))),
+    (canViewStore(u, s) &&
+      (u.id === snag.raisedById || (!!snag.assigneeId && u.id === snag.assigneeId) || (u.role === "STORE_OWNER" ? s.ownerId === u.id : inTeams(u, [snag.team])))),
+  /** Close a snag after seeing the fix (or send it back). Decided 14 Dec 2026: Manju ("Closes
+   * snags"), and HQ as admin (before: the person who logged it, RK or HQ). */
+  closeSnag: (u: AccessSubject & { id: string }, s: StoreRef) => u.role === "SUPER_ADMIN" || (u.role !== "STORE_OWNER" && canViewStore(u, s) && inTeams(u, [SNAG_CLOSER])),
+  /** Choose or change a snag's responsible person: whoever can assign steps, the person who logged it, HQ. */
+  assignSnag: (u: AccessSubject & { id: string }, s: StoreRef, snag: { raisedById: string }) =>
+    u.role === "SUPER_ADMIN" ||
+    (canViewStore(u, s) && (u.id === snag.raisedById || (u.role === "REGIONAL_MANAGER" || (u.role === "TEAM_MEMBER" && inTeams(u, [STORE_CREATOR]))))),
   /** Post daily site photos for a step: Manju ("Posts daily site photos"), the step's department, HQ. */
   postSitePhotos: (u: AccessSubject, s: StoreRef, step: StepRef) =>
     u.role === "SUPER_ADMIN" ||

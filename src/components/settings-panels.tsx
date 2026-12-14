@@ -1,6 +1,6 @@
 "use client";
 
-import { KeyRound, Loader2, Plus, Users, UserCheck, UserX } from "lucide-react";
+import { KeyRound, Loader2, Pencil, Plus, Users, UserCheck, UserX } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -89,6 +89,7 @@ export function UsersPanel({ users, currentUserId, codeLogin = false }: { users:
                 </td>
                 <td className="px-4 py-2.5">
                   <div className="flex justify-end gap-2">
+                    <DetailsDialog user={u} />
                     {u.role !== "STORE_OWNER" && <TeamsDialog user={u} />}
                     {!codeLogin && <ResetPasswordDialog user={u} />}
                     {u.id !== currentUserId && (
@@ -162,7 +163,7 @@ function CreateUserDialog({ codeLogin }: { codeLogin: boolean }) {
             {errors.email && <p className="text-xs text-destructive">{errors.email}</p>}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="u-phone">Phone (optional)</Label>
+            <Label htmlFor="u-phone">Mobile number (optional — for WhatsApp alerts)</Label>
             <Input id="u-phone" name="phone" type="tel" />
             {errors.phone && <p className="text-xs text-destructive">{errors.phone}</p>}
           </div>
@@ -309,6 +310,68 @@ function TeamsDialog({ user }: { user: UserRow }) {
             {busy && <Loader2 className="size-4 animate-spin" />} Save
           </Button>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Name and mobile number (WhatsApp alerts go to the mobile number once WhatsApp is set up). */
+function DetailsDialog({ user }: { user: UserRow }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setBusy(true);
+    setError(null);
+    setErrors({});
+    try {
+      await api(`/api/admin/users/${user.id}`, { method: "PATCH", body: { name: f.get("name"), phone: f.get("phone") || null } });
+      toast.success(`Saved ${f.get("name")}`);
+      setOpen(false);
+      router.refresh();
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setErrors(err.fieldErrors ?? {});
+        setError(err.message);
+      } else setError("Could not save");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="ghost">
+          <Pencil className="size-4" /> Edit
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Edit {user.name}</DialogTitle>
+          <DialogDescription>{user.email} — the e-mail is the sign-in and cannot be changed here.</DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor={`d-name-${user.id}`}>Name</Label>
+            <Input id={`d-name-${user.id}`} name="name" defaultValue={user.name} required minLength={2} maxLength={120} />
+            {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={`d-phone-${user.id}`}>Mobile number (for WhatsApp alerts)</Label>
+            <Input id={`d-phone-${user.id}`} name="phone" type="tel" defaultValue={user.phone ?? ""} placeholder="98450 12345" />
+            {errors.phone && <p className="text-xs text-destructive">{errors.phone}</p>}
+          </div>
+          {error && <p className="text-sm text-destructive">{error}</p>}
+          <DialogFooter>
+            <Button type="submit" disabled={busy}>
+              {busy && <Loader2 className="size-4 animate-spin" />} Save
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

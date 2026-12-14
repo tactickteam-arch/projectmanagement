@@ -43,7 +43,7 @@ const USERS: { key: string; email: string; name: string; role: Role; regionState
   { key: "fatima", email: "owner.fatima@sangeetha.test", name: "Fatima Shaikh (demo)", role: "STORE_OWNER", regionStates: [], teams: [] },
   { key: "leadership", email: "leadership@sangeetha.test", name: "Leadership — Boss + CEO (demo)", role: "TEAM_MEMBER", regionStates: [], teams: ["LEADERSHIP"] },
   { key: "rk", email: "rk@sangeetha.test", name: "RK (demo)", role: "TEAM_MEMBER", regionStates: [], teams: ["RK", "STORE_CREATOR"] },
-  { key: "manju", email: "manju@sangeetha.test", name: "Manjunath J (demo — creates stores, site photos)", role: "TEAM_MEMBER", regionStates: [], teams: ["STORE_CREATOR", "SITE_PHOTOS"] },
+  { key: "manju", email: "manju@sangeetha.test", name: "Manjunath J (demo — creates stores, site photos, APX PO, closes snags)", role: "TEAM_MEMBER", regionStates: [], teams: ["STORE_CREATOR", "SITE_PHOTOS", "APX_PO", "SNAG_CLOSER"] },
   { key: "sumanth", email: "sumanth@sangeetha.test", name: "Sumanth (demo — approves final designs)", role: "TEAM_MEMBER", regionStates: [], teams: ["DESIGN_APPROVER"] },
   { key: "accounts", email: "accounts@sangeetha.test", name: "Priya Menon (demo Accounts)", role: "TEAM_MEMBER", regionStates: [], teams: ["ACCOUNTS"] },
   { key: "ho", email: "ho@sangeetha.test", name: "Ramesh Gupta (demo Head office)", role: "TEAM_MEMBER", regionStates: [], teams: ["HO"] },
@@ -66,9 +66,9 @@ const EDITOR: Record<string, UserKey> = {
   LOCATION_FILING: "owner", LANDLORD_CHECK: "stateadmin", TOKEN_ADVANCE: "legal", LEGAL_STATUTORY: "legal", INTERIORS_QUOTE: "interiors",
   SIGN_BOARD: "marketing", MATERIAL_ORDERING: "interiors", KEY_HANDOVER: "stateadmin", SITE_FURNITURE: "interiors", SITE_ELECTRICAL: "interiors",
   SITE_AC: "interiors", SITE_BRANDING: "marketing", MARKETING: "marketing", INTERIORS: "interiors", BRAND_PROMOTERS: "brands", HR: "hr",
-  STOCKS: "purchase", FINANCE_IT: "finit", TRADE_LICENCE: "legal", LAUNCH_PLANNING: "sales", SOFT_LAUNCH: "stateadmin",
+  STOCKS: "purchase", FINANCE_IT: "finit", TRADE_LICENCE: "legal", LAUNCH_PLANNING: "sales", SOFT_LAUNCH: "asm",
 };
-const APPROVER: Record<string, UserKey> = { LOCATION_FILING: "leadership", LANDLORD_CHECK: "rk", TOKEN_ADVANCE: "accounts", INTERIORS_QUOTE: "leadership", KEY_HANDOVER: "rk" };
+const APPROVER: Record<string, UserKey> = { LOCATION_FILING: "leadership", LANDLORD_CHECK: "rk", TOKEN_ADVANCE: "accounts", INTERIORS_QUOTE: "rk", KEY_HANDOVER: "rk" };
 
 // ---------- step seeds ----------
 type ModuleSeed = {

@@ -161,7 +161,7 @@ export function CreateStoreForm({ owners }: { owners: { id: string; name: string
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="tl">Target launch date</Label>
             <Input id="tl" name="targetLaunchDate" type="date" />
-            <p className="text-xs text-muted-foreground">Optional — defaults to 13 weeks from today, then Day 0 + 35 days once the keys are received.</p>
+            <p className="text-xs text-muted-foreground">Optional — defaults to 13 weeks from today, then Day 0 + 38 days once the keys are received.</p>
           </div>
         </CardContent>
       </Card>

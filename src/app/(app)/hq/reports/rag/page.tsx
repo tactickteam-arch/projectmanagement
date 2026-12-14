@@ -1,8 +1,8 @@
-import { CheckCircle2, Download } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import Link from "next/link";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
+import { ExportButtons } from "@/components/export-buttons";
 import { Card } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/dal";
 import { formatDate } from "@/lib/format";
@@ -42,13 +42,9 @@ export default async function RagPage() {
       <PageHeader
         crumbs={[{ label: "Dashboard", href: "/hq" }, { label: "Weekly RAG" }]}
         title="Weekly RAG rollout tracker"
-        description="Every active store by SOP stage. Red: overdue or blocked. Amber: due within 3 days, late to start, or waiting for an approval. Green: done or on track. Circulated every Monday to State Admin, ASM, SH/BH, Legal, Marketing and HO."
+        description="Every active store by SOP stage. Red: overdue or blocked. Amber: due within 3 days, late to start, or waiting for an approval. Green: done or on track. Sent to all staff every Monday."
         actions={
-          <Button asChild variant="outline" size="sm">
-            <a href="/api/reports/rag?format=xlsx">
-              <Download className="size-4" /> Export to Excel
-            </a>
-          </Button>
+          <ExportButtons href="/api/reports/rag" />
         }
       />
       <div className="mb-4 flex flex-wrap gap-3 text-sm">

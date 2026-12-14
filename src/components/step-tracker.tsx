@@ -1,12 +1,12 @@
-import { Download, UserX } from "lucide-react";
+import { UserX } from "lucide-react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { ExportButtons } from "./export-buttons";
 import { Card } from "@/components/ui/card";
 import type { StoreDetail } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { AssigneeSelect } from "./assignee-select";
 import { OverdueBadge } from "./status-badge";
-import { PendingFromText, StepDates, TatText } from "./tracking-bits";
+import { PendingFromText, StepDates, TatFrom, TatText } from "./tracking-bits";
 
 /**
  * Activity tracking for one store (asked for after the 1 Dec 2026 demo): every step with its
@@ -33,11 +33,7 @@ export function StepTracker({ store }: { store: StoreDetail }) {
             </span>
           )}
         </p>
-        <Button asChild variant="outline" size="sm">
-          <a href={`/api/reports/activities?storeId=${store.id}&format=xlsx`}>
-            <Download className="size-4" /> Store report (Excel)
-          </a>
-        </Button>
+        <ExportButtons href={`/api/reports/activities?storeId=${store.id}`} excelLabel="Store report (Excel)" />
       </div>
       <Card className="py-0">
         <div className="overflow-x-auto">
@@ -84,6 +80,7 @@ export function StepTracker({ store }: { store: StoreDetail }) {
                     </td>
                     <td className="px-2.5 py-2.5">
                       <TatText tat={t.tat} label={t.tatLabel} />
+                      {t.tat.kind !== "not_started" && <TatFrom fromToken={t.tatFromToken} start={t.tatStart} />}
                       {t.plannedDays !== null && t.tat.kind !== "not_started" && <p className="text-xs whitespace-nowrap text-muted-foreground">plan {t.plannedDays} days</p>}
                     </td>
                   </tr>
@@ -95,7 +92,7 @@ export function StepTracker({ store }: { store: StoreDetail }) {
       </Card>
       <p className="text-xs text-muted-foreground">
         TAT = completion date − start date. Open steps show the days since they started. The start date is recorded when work on the step starts (or entered on the step); the completion date when it
-        is marked Completed.
+        is marked Completed. Steps after the token advance count their TAT from the day the token advance was done.
         {store.canAssign ? " The responsible person can fill in the step even if they are not in its team, and gets its alerts." : ""}
       </p>
     </div>

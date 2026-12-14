@@ -19,6 +19,18 @@ export async function setSetting(key: string, value: string | number | boolean):
   await prisma.appSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
 }
 
+/**
+ * Sets a text setting unless it already has that value, in one statement: true only for the one
+ * caller that changed it, even when several requests try at the same moment (daily / weekly runs).
+ */
+export async function claimSetting(key: string, value: string): Promise<boolean> {
+  const changed = await prisma.$executeRaw`
+    INSERT INTO app_settings (key, value, updated_at) VALUES (${key}, to_jsonb(${value}::text), now())
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+    WHERE app_settings.value IS DISTINCT FROM EXCLUDED.value`;
+  return changed > 0;
+}
+
 export async function getSetting(key: string): Promise<unknown> {
   return (await prisma.appSetting.findUnique({ where: { key } }))?.value ?? null;
 }

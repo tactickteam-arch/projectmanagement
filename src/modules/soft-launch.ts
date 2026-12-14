@@ -6,7 +6,8 @@ const OPS = "Operational readiness";
 const RUN = "Soft launch execution";
 
 // SOP stage 7 (slide 11): authorised ONLY when every Stage 6 track is GREEN. Final readiness audit
-// and launch execution. State Admin & ASM drive ground execution.
+// and launch execution. State Admin & ASM drive ground execution; decided 14 Dec 2026: the ASM marks
+// the soft launch done.
 export const softLaunch: ModuleDefinition = {
   moduleType: "SOFT_LAUNCH",
   displayName: "Soft launch",
@@ -17,14 +18,15 @@ export const softLaunch: ModuleDefinition = {
   sortOrder: 21,
   summary: "All tracks verified green; readiness audit & launch execution",
   doneBy: "SANGEETHA",
-  doneByLabel: "All departments + Ops (State Admin / ASM)",
-  editTeams: ["STATE_ADMIN", "ASM"],
+  doneByLabel: "All departments + Ops (ASM marks it done)",
+  editTeams: ["ASM"],
   approverTeam: null,
   approvalNote: "Gate: all departments green",
   requires: DEPARTMENT_TRACKS.map((t) => t.moduleType),
   systemAction: "Marking it done records the store's soft launch date",
   scheduleAnchor: "handover",
-  defaultStartOffsetDays: 35,
+  // Day 38 after the keys (confirmed 14 Dec 2026; the deck's chart shows 35).
+  defaultStartOffsetDays: 38,
   defaultDurationDays: 0,
   minPhotos: 0,
   fields: [

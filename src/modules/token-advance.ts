@@ -46,7 +46,8 @@ export const tokenAdvance: ModuleDefinition = {
     {
       key: "apxPo",
       label: "APX purchase order",
-      teams: ["ACCOUNTS", "PURCHASE"],
+      // Decided 14 Dec 2026: Manju, Mahesh and Shwetha record it ("Records the APX PO number").
+      teams: ["APX_PO"],
       pendingText: "Step 5 — PO raised in APX",
       doneText: "PO raised in APX",
       fields: [{ key: "apxPoNumber", label: "APX PO number", type: "text", required: true }],

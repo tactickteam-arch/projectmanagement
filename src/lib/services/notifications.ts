@@ -6,9 +6,9 @@ import { formatDate } from "@/lib/format";
 import { missingPrerequisites } from "@/lib/module-rules";
 import { notifyUsers, teamRecipients, teamRecipientsFor } from "@/lib/notify";
 import { ragRows } from "@/lib/rag";
-import { getSetting, setSetting, SETTING_KEYS } from "@/lib/settings";
+import { claimSetting, getSetting, SETTING_KEYS } from "@/lib/settings";
 import { daysOverdue } from "@/lib/status";
-import { RAG_REPORT_TEAMS, SITE_PHOTOS } from "@/lib/teams";
+import { SITE_PHOTOS } from "@/lib/teams";
 import { AFTER_KEY_TYPES, getModuleDefinition, MATERIAL_ORDERING, MODULE_TYPES, SIGN_BOARD } from "@/modules";
 
 export async function listNotifications(user: CurrentUser, limit = 50) {
@@ -40,14 +40,15 @@ const ACTIVE = { OR: [{ overallStatus: null }, { overallStatus: { notIn: ["LAUNC
  *    told; HQ gets one daily summary.
  *  - T-7: one week before the expected key date every team is formally informed; the sign board
  *    and material ordering teams are reminded of the zero-exception gate.
- *  - Weekly RAG: on the first check of each week (from Monday) the RAG summary goes to State Admin,
- *    ASM, SH/BH, Legal, Marketing, HO and HQ.
+ *  - Weekly RAG: on the first check of each week (from Monday) the RAG summary goes to all staff
+ *    (decided 14 Dec 2026: "for all"; before, State Admin, ASM, SH/BH, Legal, Marketing, HO and HQ).
  */
 export async function ensureDailyOverdueCheck(): Promise<void> {
   const today = todayInIndia();
   const todayStr = formatDateOnly(today);
   if ((await getSetting(SETTING_KEYS.lastOverdueCheck)) === todayStr) return;
-  await setSetting(SETTING_KEYS.lastOverdueCheck, todayStr); // claim first, so concurrent loads don't double-notify
+  // Claim the day atomically, so pages loading at the same moment never send the alerts twice.
+  if (!(await claimSetting(SETTING_KEYS.lastOverdueCheck, todayStr))) return;
   await overdueAlerts(today);
   await preKeyIntimations(today);
   await weeklyRag(today);
@@ -55,16 +56,17 @@ export async function ensureDailyOverdueCheck(): Promise<void> {
   await missingSitePhotos(today);
 }
 
-/** Decided 21 Nov 2026: snags past their fix-by date — the department that fixes them is told daily. */
+/** Decided 21 Nov 2026: snags past their fix-by date — the department that fixes them (and, from
+ * 14 Dec 2026, the snag's responsible person) is told daily. */
 async function lateSnags(today: Date) {
   const late = await prisma.snag.findMany({
     where: { status: "OPEN", dueDate: { lt: today }, store: ACTIVE },
-    select: { id: true, title: true, team: true, dueDate: true, store: { select: { id: true, name: true, state: true, ownerId: true } } },
+    select: { id: true, title: true, team: true, assigneeId: true, dueDate: true, store: { select: { id: true, name: true, state: true, ownerId: true } } },
   });
   if (!late.length) return;
   await prisma.$transaction(async (tx) => {
     for (const s of late) {
-      await notifyUsers(tx, await teamRecipients(tx, s.store, [s.team]), {
+      await notifyUsers(tx, [...(await teamRecipients(tx, s.store, [s.team])), ...(s.assigneeId ? [s.assigneeId] : [])], {
         type: "snag_late",
         message: `Snag late — ${s.store.name}: "${s.title}" was due ${formatDate(formatDateOnly(s.dueDate as Date))}. Upload the fix photo or video and mark it fixed.`,
         storeId: s.store.id,
@@ -173,13 +175,13 @@ function weekStart(today: Date): string {
 
 async function weeklyRag(today: Date) {
   const week = weekStart(today);
-  if ((await getSetting(SETTING_KEYS.lastRagWeek)) === week) return;
-  await setSetting(SETTING_KEYS.lastRagWeek, week);
+  if (!(await claimSetting(SETTING_KEYS.lastRagWeek, week))) return;
   const rows = await ragRows({});
   if (!rows.length) return;
   const count = (r: string) => rows.filter((x) => x.rag === r).length;
   const users = await prisma.user.findMany({
-    where: { isActive: true, OR: [{ role: "SUPER_ADMIN" }, { role: { in: ["REGIONAL_MANAGER", "TEAM_MEMBER"] }, teams: { hasSome: [...RAG_REPORT_TEAMS] } }] },
+    // Everyone who can open Reports → Weekly RAG (store owners cannot).
+    where: { isActive: true, role: { in: ["SUPER_ADMIN", "REGIONAL_MANAGER", "TEAM_MEMBER"] } },
     select: { id: true },
   });
   await prisma.$transaction(async (tx) => {

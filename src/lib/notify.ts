@@ -4,8 +4,9 @@ import { after } from "next/server";
 
 type Tx = Prisma.TransactionClient;
 
-/** In-app notifications. Decided 21 Nov 2026: each one is also e-mailed (once e-mail is set up),
- * after the request finishes — see dispatchPendingEmails. */
+/** In-app notifications. Each one is also e-mailed (decided 21 Nov 2026) and sent on WhatsApp
+ * (decided 14 Dec 2026), once those are set up, after the request finishes — see
+ * dispatchPendingEmails and dispatchPendingWhatsApp. */
 export async function notifyUsers(
   tx: Tx,
   userIds: string[],
@@ -22,14 +23,17 @@ export async function notifyUsers(
       storeModuleId: n.storeModuleId ?? null,
     })),
   });
-  scheduleEmails();
+  scheduleDelivery();
 }
 
-function scheduleEmails() {
+function scheduleDelivery() {
   try {
     after(async () => {
-      const { dispatchPendingEmails } = await import("@/lib/services/email-alerts");
-      await dispatchPendingEmails().catch((e) => console.error("E-mail alerts failed", e));
+      const [{ dispatchPendingEmails }, { dispatchPendingWhatsApp }] = await Promise.all([import("@/lib/services/email-alerts"), import("@/lib/services/whatsapp-alerts")]);
+      await Promise.all([
+        dispatchPendingEmails().catch((e) => console.error("E-mail alerts failed", e)),
+        dispatchPendingWhatsApp().catch((e) => console.error("WhatsApp alerts failed", e)),
+      ]);
     });
   } catch {
     // Outside a request (scripts, tests): the next request sends them.

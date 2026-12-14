@@ -6,8 +6,8 @@ import type { Floor } from "@/generated/prisma/enums";
 import { FLOOR_OPTIONS, FLOOR_OTHER_MAX, sortFloors } from "@/lib/floors";
 
 /**
- * Floors the store occupies — any combination of Ground, First, Second and Other (asked for after
- * the 1 Dec 2026 demo). Choosing Other asks what the other floor is.
+ * Floors the store occupies — any combination of Ground to Fifth Floor and Other (asked for after
+ * the 1 Dec 2026 demo; up to the 5th floor decided 14 Dec 2026). Choosing Other asks what it is.
  */
 export function FloorPicker({
   value,
@@ -55,7 +55,7 @@ export function FloorPicker({
             value={other}
             maxLength={FLOOR_OTHER_MAX}
             onChange={(e) => onOtherChange(e.target.value)}
-            placeholder="Which floor? e.g. Mezzanine, Basement, Third floor"
+            placeholder="Which floor? e.g. Mezzanine, Basement, Terrace"
             aria-invalid={!!otherError || undefined}
           />
           {otherError && <p className="text-xs text-destructive">{otherError}</p>}
@@ -66,4 +66,4 @@ export function FloorPicker({
   );
 }
 
-export const OTHER_FLOOR_ERROR = "Describe the other floor (e.g. Mezzanine, Basement, Third floor)";
+export const OTHER_FLOOR_ERROR = "Describe the other floor (e.g. Mezzanine, Basement, Terrace)";

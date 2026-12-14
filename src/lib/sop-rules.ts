@@ -108,7 +108,7 @@ export const INTERIORS_COST_TYPES: readonly string[] = ["SITE_FURNITURE", "SITE_
 
 type CostRow = { moduleType: string; actualCost: unknown; approvalStatus?: string; details?: unknown };
 
-/** The approved interiors quotation (null until Boss + CEO approve it) and the actual interiors cost so far. */
+/** The approved interiors quotation (null until RK approves it) and the actual interiors cost so far. */
 export function interiorsBudget(mods: readonly CostRow[]): { quote: number | null; actual: number; over: number } {
   const q = mods.find((m) => m.moduleType === "INTERIORS_QUOTE");
   const amount = Number(((q?.details ?? {}) as Record<string, unknown>).quotationAmount);

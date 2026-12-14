@@ -1,17 +1,19 @@
 import { NextResponse } from "next/server";
 import { handle } from "@/lib/api";
 import { requireApiUser } from "@/lib/auth/dal";
-import { INR_FORMAT, xlsxResponse } from "@/lib/excel";
+import { INR_FORMAT } from "@/lib/excel";
+import { exportFormat, reportResponse } from "@/lib/pdf";
 import { costReport } from "@/lib/queries";
 
-/** GET /api/reports/costs — estimated vs actual per store and per module; ?format=xlsx. */
+/** GET /api/reports/costs — estimated vs actual per store and per module; ?format=xlsx or ?format=pdf. */
 export async function GET(request: Request) {
   return handle(async () => {
     const user = await requireApiUser(["SUPER_ADMIN", "REGIONAL_MANAGER", "TEAM_MEMBER"]);
     const report = await costReport(user);
-    if (new URL(request.url).searchParams.get("format") === "xlsx") {
+    const format = exportFormat(new URL(request.url).searchParams.get("format"));
+    if (format) {
       const types = report.modules.map((m) => m.moduleType);
-      return xlsxResponse("cost-report.xlsx", [
+      return reportResponse(format, "cost-report", "Cost report — estimated vs actual", [
         {
           name: "By store",
           columns: [
@@ -21,9 +23,10 @@ export async function GET(request: Request) {
             { header: "Estimated", key: "est", numFmt: INR_FORMAT },
             { header: "Actual", key: "actual", numFmt: INR_FORMAT },
             { header: "Variance (actual − est.)", key: "var", numFmt: INR_FORMAT, width: 22 },
+            // Per-step columns are Excel-only: the PDF has them on the "By step" page.
             ...types.flatMap((t) => [
-              { header: `${report.moduleNames[t]} est.`, key: `${t}_e`, numFmt: INR_FORMAT },
-              { header: `${report.moduleNames[t]} actual`, key: `${t}_a`, numFmt: INR_FORMAT },
+              { header: `${report.moduleNames[t]} est.`, key: `${t}_e`, numFmt: INR_FORMAT, pdf: false },
+              { header: `${report.moduleNames[t]} actual`, key: `${t}_a`, numFmt: INR_FORMAT, pdf: false },
             ]),
           ],
           rows: report.stores.map((s) => ({

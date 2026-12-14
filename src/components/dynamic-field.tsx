@@ -88,7 +88,7 @@ export function DynamicField({
       <div className="space-y-1.5">
         {label}
         <div className="flex items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-          <span id={id}>Saved · hidden (only Accounts can see it)</span>
+          <span id={id}>Saved · hidden (only {field.key === "landlordPan" ? "Accounts and Legal" : "Accounts"} can see it)</span>
           {!disabled && (
             <button
               type="button"

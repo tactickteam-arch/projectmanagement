@@ -49,11 +49,13 @@ describe("planModulesFromHandover (Day 0 = keys accepted)", () => {
     assert.equal(ymd(byType.SITE_BRANDING.plannedEnd), "2026-12-29");
   });
 
-  it("every step ends by the default soft launch (keys + 5 weeks)", () => {
+  it("every step ends by the default soft launch (keys + 38 days, confirmed 14 Dec 2026)", () => {
     const target = defaultTargetLaunch(handover);
-    assert.equal(ymd(target), "2027-01-05");
+    assert.equal(ymd(target), "2027-01-08");
     for (const p of plan) assert.ok(p.plannedEnd <= target, p.moduleType);
-    assert.equal(ymd(byType.SOFT_LAUNCH.plannedStart), "2027-01-05");
+    assert.equal(ymd(byType.SOFT_LAUNCH.plannedStart), "2027-01-08");
+    // The departments still finish by Day 35; the last 3 days are for the launch itself.
+    for (const p of plan.filter((x) => x.moduleType !== "SOFT_LAUNCH")) assert.ok(ymd(p.plannedEnd) <= "2027-01-05", p.moduleType);
   });
 });
 
