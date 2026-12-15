@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { Search, SlidersHorizontal, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -8,14 +8,27 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { INDIA_STATES } from "@/lib/india-states";
 import { OVERALL_STATUS_LABELS, OVERALL_STATUS_ORDER } from "@/lib/status";
+import { cn } from "@/lib/utils";
 
 export const ALL = "__all";
 
-export function DashboardFilters({ owners, cities }: { owners: { id: string; name: string }[]; cities: string[] }) {
+const SORTS = [
+  { value: "urgent", label: "Sort: most urgent first" },
+  { value: "code", label: "Sort: store code" },
+  { value: "name", label: "Sort: name" },
+  { value: "progress", label: "Sort: progress" },
+  { value: "launch", label: "Sort: target launch" },
+  { value: "overdue", label: "Sort: most overdue" },
+];
+
+/** `defaultSort`: the order used when no sort is chosen (the board shows the most urgent stores first). */
+export function DashboardFilters({ owners, cities, defaultSort = "code" }: { owners: { id: string; name: string }[]; cities: string[]; defaultSort?: "code" | "urgent" }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
+  // Phones: the dropdowns fold away behind "Filters", so the stores show without scrolling.
+  const [open, setOpen] = useState(false);
 
   function set(key: string, value: string | null) {
     const next = new URLSearchParams(params.toString());
@@ -32,7 +45,8 @@ export function DashboardFilters({ owners, cities }: { owners: { id: string; nam
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
 
-  const active = ["q", "state", "city", "status", "ownerId", "launchMonth"].some((k) => params.get(k));
+  const active = ["q", "state", "city", "status", "ownerId", "launchMonth", "board"].some((k) => params.get(k));
+  const chosen = ["state", "city", "status", "ownerId", "launchMonth", "sort"].filter((k) => params.get(k)).length;
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -40,6 +54,10 @@ export function DashboardFilters({ owners, cities }: { owners: { id: string; nam
         <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search code or name" className="pl-8" aria-label="Search by store code or name" />
       </div>
+      <Button variant="outline" size="sm" className="h-9 md:hidden" aria-expanded={open} aria-controls="dashboard-filter-selects" onClick={() => setOpen((o) => !o)}>
+        <SlidersHorizontal className="size-4" aria-hidden /> {open ? "Hide filters" : `Filters${chosen ? ` (${chosen})` : ""}`}
+      </Button>
+      <div id="dashboard-filter-selects" className={cn("contents", !open && "max-md:hidden")}>
       <FilterSelect label="State" value={params.get("state")} onChange={(v) => set("state", v)} options={INDIA_STATES.map((s) => ({ value: s.code, label: s.name }))} />
       <FilterSelect label="City" allLabel="All cities" value={params.get("city")} onChange={(v) => set("city", v)} options={cities.map((c) => ({ value: c, label: c }))} />
       <FilterSelect
@@ -55,21 +73,20 @@ export function DashboardFilters({ owners, cities }: { owners: { id: string; nam
         label="Sort"
         value={params.get("sort")}
         onChange={(v) => set("sort", v)}
-        allLabel="Sort: store code"
-        options={[
-          { value: "name", label: "Sort: name" },
-          { value: "progress", label: "Sort: progress" },
-          { value: "launch", label: "Sort: target launch" },
-          { value: "overdue", label: "Sort: most overdue" },
-        ]}
+        allLabel={SORTS.find((o) => o.value === defaultSort)?.label}
+        options={SORTS.filter((o) => o.value !== defaultSort)}
       />
+      </div>
       {active && (
         <Button
           variant="ghost"
           size="sm"
           onClick={() => {
             setQ("");
-            router.push(pathname, { scroll: false });
+            // Keep the chosen view (board or detailed) and sort; clear the filters.
+            const keep = new URLSearchParams();
+            for (const k of ["view", "sort"]) if (params.get(k)) keep.set(k, params.get(k) as string);
+            router.push(keep.size ? `${pathname}?${keep.toString()}` : pathname, { scroll: false });
           }}
         >
           <X className="size-4" /> Clear

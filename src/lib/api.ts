@@ -15,6 +15,10 @@ export function errorResponse(error: unknown): NextResponse {
   if (error instanceof AppError) {
     return NextResponse.json({ error: error.message, fieldErrors: error.fieldErrors }, { status: error.status });
   }
+  // An id in the URL that is not a UUID (e.g. a link cut short) is "not found", not a server error.
+  if (isInvalidIdError(error)) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
   if (error instanceof ZodError) {
     const fieldErrors: Record<string, string> = {};
     for (const issue of error.issues) fieldErrors[issue.path.join(".") || "_"] = issue.message;
@@ -22,6 +26,13 @@ export function errorResponse(error: unknown): NextResponse {
   }
   console.error(error);
   return NextResponse.json({ error: "Something went wrong. Please try again." }, { status: 500 });
+}
+
+/** Postgres rejected a value as a UUID (Prisma P2007, Postgres 22P02 "invalid input syntax for type uuid"). */
+export function isInvalidIdError(error: unknown): boolean {
+  const e = error as { code?: string; meta?: { driverAdapterError?: { cause?: { originalCode?: string; originalMessage?: string } } } } | null;
+  const cause = e?.meta?.driverAdapterError?.cause;
+  return e?.code === "P2007" && cause?.originalCode === "22P02" && /type uuid/.test(cause.originalMessage ?? "");
 }
 
 /** Wraps a route handler body with error handling. */

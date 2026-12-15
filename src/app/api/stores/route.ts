@@ -17,7 +17,7 @@ const Filters = z.object({
   status: z.union([z.enum(OverallStatus), z.literal("NONE")]).optional(),
   ownerId: z.uuid().optional(),
   launchMonth: z.string().regex(/^\d{4}-\d{2}$/).optional(),
-  sort: z.enum(["code", "name", "progress", "launch", "overdue"]).optional(),
+  sort: z.enum(["code", "name", "progress", "launch", "overdue", "urgent"]).optional(),
   format: z.enum(["json", "xlsx", "pdf"]).optional(),
 });
 

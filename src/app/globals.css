@@ -106,3 +106,37 @@
   z-index: 0;
   font-family: inherit;
 }
+
+/* HQ board rows (src/components/store-board.tsx): a card on phones, two lines from 768 px, one line from 1280 px.
+   Fixed column widths keep every row lined up with the header. */
+@layer components {
+  .board-row {
+    display: grid;
+    align-items: center;
+    gap: 0.375rem 1rem;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "store" "status" "dots" "now" "wait" "launch";
+  }
+  .board-row > [data-a="store"] { grid-area: store; }
+  .board-row > [data-a="dots"] { grid-area: dots; }
+  .board-row > [data-a="now"] { grid-area: now; }
+  .board-row > [data-a="wait"] { grid-area: wait; }
+  .board-row > [data-a="launch"] { grid-area: launch; }
+  .board-row > [data-a="status"] { grid-area: status; }
+  @media (min-width: 48rem) {
+    .board-row {
+      grid-template-columns: minmax(0, 1fr) 17rem 12.5rem;
+      grid-template-areas: "store dots status" "now wait launch";
+    }
+    .board-row > [data-a="launch"] { justify-self: end; }
+  }
+  @media (min-width: 80rem) {
+    .board-row {
+      grid-template-columns: minmax(0, 1fr) 17rem minmax(0, 1fr) 7rem 12.5rem;
+      grid-template-areas: "store dots wait launch status" "store now wait launch status";
+      gap: 0.25rem 1.25rem;
+    }
+    .board-row.board-head { grid-template-areas: "store dots wait launch status"; }
+    .board-row > [data-a="launch"] { justify-self: start; }
+  }
+}

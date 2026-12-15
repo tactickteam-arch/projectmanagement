@@ -101,18 +101,38 @@ export function daysOverdue(plannedEnd: Date | null, status: ModuleStatus, today
  *   null  — not reached yet (waiting on earlier steps, not due).
  */
 export type Rag = "R" | "A" | "G";
-export function stepRag(m: ModuleState & { plannedStart: Date | null; plannedEnd: Date | null }, waiting: boolean, today: Date): Rag | null {
-  if (isDone(m)) return "G";
-  if (m.status === "BLOCKED") return "R";
+
+/** Why a step has its RAG colour (the branches of stepRag, in order), so screens can say it in words. */
+export type RagReason =
+  | "done" // G
+  | "blocked" // R
+  | "late" // R: past the due date
+  | "late-waiting" // A: past the due date, but still waiting on an earlier step
+  | "awaiting" // A: completed, waiting for approval or a gating record (e.g. HO's payment)
+  | "due-soon" // A: due within 3 days
+  | "late-start" // A: should have started
+  | "not-reached" // no colour: waiting on earlier steps, or not planned yet
+  | "on-track"; // G
+
+type RagStep = ModuleState & { plannedStart: Date | null; plannedEnd: Date | null };
+
+export function stepRagDetail(m: RagStep, waiting: boolean, today: Date): { rag: Rag | null; reason: RagReason } {
+  if (isDone(m)) return { rag: "G", reason: "done" };
+  if (m.status === "BLOCKED") return { rag: "R", reason: "blocked" };
   const late = m.plannedEnd !== null && m.plannedEnd.getTime() < today.getTime();
-  if (late) return waiting ? "A" : m.status === "COMPLETED" ? "A" : "R";
-  if (m.status === "COMPLETED") return "A";
-  if (waiting) return null;
+  if (late) return waiting ? { rag: "A", reason: "late-waiting" } : m.status === "COMPLETED" ? { rag: "A", reason: "awaiting" } : { rag: "R", reason: "late" };
+  if (m.status === "COMPLETED") return { rag: "A", reason: "awaiting" };
+  if (waiting) return { rag: null, reason: "not-reached" };
   const dueSoon = m.plannedEnd !== null && m.plannedEnd.getTime() - today.getTime() <= 3 * 86_400_000;
   const lateStart = m.status === "NOT_STARTED" && m.plannedStart !== null && m.plannedStart.getTime() < today.getTime();
-  if (dueSoon || lateStart) return "A";
-  if (m.status === "NOT_STARTED" && m.plannedStart === null) return null;
-  return "G";
+  if (dueSoon) return { rag: "A", reason: "due-soon" };
+  if (lateStart) return { rag: "A", reason: "late-start" };
+  if (m.status === "NOT_STARTED" && m.plannedStart === null) return { rag: null, reason: "not-reached" };
+  return { rag: "G", reason: "on-track" };
+}
+
+export function stepRag(m: RagStep, waiting: boolean, today: Date): Rag | null {
+  return stepRagDetail(m, waiting, today).rag;
 }
 
 export function worstRag(list: (Rag | null)[]): Rag | null {

@@ -1,7 +1,8 @@
 import { ClipboardCheck, ListTodo, Lock, UserRound, Zap } from "lucide-react";
 import Link from "next/link";
 import { EmptyState, PageHeader } from "@/components/page-header";
-import { ModuleStatusBadge, OverdueBadge } from "@/components/status-badge";
+import { ModuleStatusBadge } from "@/components/status-badge";
+import { GlancePill, StepRagPill } from "@/components/store-board";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/dal";
@@ -23,6 +24,9 @@ export default async function TasksPage() {
   // Steps of my teams, or steps I was made responsible for (even without a team).
   const hasSteps = teamsWithSteps.length > 0 || items.length > 0;
   const assignedToMe = items.filter((i) => i.assignedToMe).length;
+  // At one look: how many of my open steps are late, need attention soon, or are on track.
+  const open = [...ready, ...submitted];
+  const counts = (["R", "A", "G"] as const).map((r) => ({ r, n: open.filter((i) => i.rag === r).length }));
 
   return (
     <>
@@ -36,6 +40,17 @@ export default async function TasksPage() {
               : "You are not in a team yet. Ask HQ to add you to one in Settings."
         }
       />
+
+      {open.length > 0 && (
+        <ul className="mb-6 flex flex-wrap gap-2" aria-label="My open steps by status">
+          {counts.map(({ r, n }) => (
+            <li key={r} className="inline-flex items-center gap-1.5 text-sm">
+              <span className="font-semibold tabular-nums">{n}</span>
+              <GlancePill state={r === "R" ? "RED" : r === "A" ? "AMBER" : "GREEN"} text={r === "R" ? "late or blocked" : r === "A" ? "due soon or waiting" : "on track"} />
+            </li>
+          ))}
+        </ul>
+      )}
 
       {myApprovals.length > 0 && (
         <Card className="mb-6 gap-0 border-amber-300 bg-amber-50 py-0">
@@ -165,8 +180,8 @@ function TaskRow({ r }: { r: Row }) {
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <StepRagPill rag={r.rag} text={r.ragText} />
           {r.plannedEnd && <span>Due {formatDate(r.plannedEnd)}</span>}
-          <OverdueBadge days={r.daysOverdue} />
           <ModuleStatusBadge status={r.status} />
         </div>
       </Link>

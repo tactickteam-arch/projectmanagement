@@ -3,12 +3,12 @@ import Link from "next/link";
 import { ActivityList } from "@/components/activity-list";
 import { FileGallery } from "@/components/file-list";
 import { PageHeader } from "@/components/page-header";
-import { ProgressBar } from "@/components/progress-bar";
 import { LaunchFlow } from "@/components/launch-flow";
 import { StatusBadge } from "@/components/status-badge";
 import { EditStoreDialog, StatusOverride } from "@/components/store-actions";
 import { SitePhotos } from "@/components/site-photos";
 import { SnagPanel } from "@/components/snag-panel";
+import { StoreNow } from "@/components/store-board";
 import { StepTracker } from "@/components/step-tracker";
 import { Timeline } from "@/components/timeline";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -81,17 +81,9 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
         }
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="gap-2 py-4">
-          <CardContent className="px-4">
-            <p className="text-sm text-muted-foreground">Progress</p>
-            <p className="mt-1 text-2xl font-semibold tabular-nums">{store.progressPercent}%</p>
-            <ProgressBar value={store.progressPercent} label="Store progress" className="mt-2" />
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              {store.approvedCount} of {store.totalSteps} steps done
-            </p>
-          </CardContent>
-        </Card>
+      <StoreNow storeId={store.id} g={store.glance} />
+
+      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {store.keyHandoverDate ? (
           <Card className="gap-2 py-4">
             <CardContent className="px-4">

@@ -12,7 +12,9 @@ import { missingBeforeComplete, missingPrerequisites } from "@/lib/module-rules"
 import { floorsLabel, storeFloors } from "@/lib/floors";
 import { assignablePeople } from "@/lib/people";
 import { ragRows } from "@/lib/rag";
-import { performanceByPerson, trackedStoreSelect, trackingContext, trackSteps, type TrackedStep } from "@/lib/step-tracking";
+import { performanceByPerson, trackedStoreSelect, trackingContext, trackSteps, type TemplateRef, type TrackedStep, type TrackedStore } from "@/lib/step-tracking";
+import { stepGlance, storeGlance, type StoreGlance } from "@/lib/glance";
+import type { Person } from "@/lib/responsibility";
 import { acRequirement, requiredLoadKw } from "@/lib/sop-rules";
 import { computeProgressPercent, countDone, daysOverdue, flowModules, isDone, isOverdue, pendingGates, TOTAL_STEPS } from "@/lib/status";
 import { stepTat, tatLabel, tokenAdvanceDoneOn } from "@/lib/tat";
@@ -29,7 +31,7 @@ export interface StoreFilters {
   status?: OverallStatus | "NONE";
   ownerId?: string;
   launchMonth?: string; // YYYY-MM (target launch, or actual launch once launched)
-  sort?: "code" | "name" | "progress" | "launch" | "overdue";
+  sort?: "code" | "name" | "progress" | "launch" | "overdue" | "urgent";
 }
 
 const storeSelect = {
@@ -52,9 +54,8 @@ const storeSelect = {
   actualLaunchDate: true,
   ownerId: true,
   owner: { select: { id: true, name: true } },
-  modules: {
-    select: { id: true, moduleType: true, status: true, approvalStatus: true, details: true, plannedEnd: true, estCost: true, actualCost: true },
-  },
+  // Everything step tracking needs (responsible person, pending from), for the at-a-glance board.
+  modules: { select: { ...trackedStoreSelect.modules.select, estCost: true, actualCost: true } },
 } satisfies Prisma.StoreSelect;
 
 type StoreRow = Prisma.StoreGetPayload<{ select: typeof storeSelect }>;
@@ -111,9 +112,37 @@ export interface StoreSummary {
   actualCost: number;
   cells: GridCell[];
   stages: StageCell[];
+  /** Where the store is at one look: steps as dots, the current step, who it waits on, Red / Amber / Green / Done. */
+  glance: StoreGlance;
 }
 
-function summarise(s: StoreRow, today: Date): StoreSummary {
+/** At-a-glance state of one store from its step rows (same rules as the weekly RAG and Pending From). */
+function glanceOf(
+  s: { overallStatus: OverallStatus | null; actualLaunchDate: Date | null; targetLaunchDate: Date | null },
+  flow: TrackedStore["modules"],
+  pendingFrom: (moduleType: string) => ReturnType<typeof trackSteps>[number]["pendingFrom"],
+  names: Record<string, string>,
+  today: Date,
+): StoreGlance {
+  return storeGlance(
+    { overallStatus: s.overallStatus, actualLaunchDate: iso(s.actualLaunchDate), targetLaunchDate: iso(s.targetLaunchDate) },
+    flow.map((m) => ({
+      moduleType: m.moduleType,
+      code: getModuleDefinition(m.moduleType)?.code ?? "",
+      displayName: names[m.moduleType] ?? getModuleDefinition(m.moduleType)?.displayName ?? m.moduleType,
+      status: m.status,
+      approvalStatus: m.approvalStatus,
+      details: m.details,
+      plannedStart: m.plannedStart,
+      plannedEnd: m.plannedEnd,
+      waiting: missingPrerequisites(m.moduleType, flow).length > 0,
+      pendingFrom: pendingFrom(m.moduleType),
+    })),
+    today,
+  );
+}
+
+function summarise(s: StoreRow, today: Date, ctx: { templates: TemplateRef[]; people: Person[] }): StoreSummary {
   const flow = flowModules(s.modules);
   const cells: GridCell[] = [...flow]
     .sort((a, b) => moduleOrder(a.moduleType) - moduleOrder(b.moduleType))
@@ -143,6 +172,8 @@ function summarise(s: StoreRow, today: Date): StoreSummary {
     return { key: c.key, done, total: cs.length, state, overdue: cs.filter((x) => x.overdue).length, firstOpen: cs.find((x) => !x.done)?.moduleType ?? null };
   });
   const launched = s.actualLaunchDate !== null;
+  const tracked = new Map(trackSteps(s, ctx.templates, ctx.people, today).map((t) => [t.moduleType, t]));
+  const names = Object.fromEntries(ctx.templates.map((t) => [t.moduleType, t.displayName]));
   return {
     id: s.id,
     storeCode: s.storeCode,
@@ -172,6 +203,7 @@ function summarise(s: StoreRow, today: Date): StoreSummary {
     actualCost: flow.reduce((t, m) => t + (num(m.actualCost) ?? 0), 0),
     cells,
     stages,
+    glance: glanceOf(s, flow, (t) => tracked.get(t)?.pendingFrom ?? null, names, today),
   };
 }
 
@@ -196,9 +228,11 @@ export async function listStoreSummaries(user: AccessSubject, f: StoreFilters = 
       ],
     });
   }
-  const rows = await prisma.store.findMany({ where: { AND: and }, select: storeSelect, orderBy: { storeCode: "asc" } });
-  const list = rows.map((r) => summarise(r, today));
+  const [rows, ctx] = await Promise.all([prisma.store.findMany({ where: { AND: and }, select: storeSelect, orderBy: { storeCode: "asc" } }), trackingContext(prisma)]);
+  const list = rows.map((r) => summarise(r, today, ctx));
   switch (f.sort) {
+    case "urgent":
+      return list.sort((a, b) => a.glance.urgency - b.glance.urgency || a.storeCode.localeCompare(b.storeCode));
     case "name":
       return list.sort((a, b) => a.name.localeCompare(b.name));
     case "progress":
@@ -223,9 +257,9 @@ export interface DashboardSummary {
   byStatus: { status: OverallStatus | "NONE"; count: number }[];
 }
 
-/** Summary cards: computed from all stores in the user's scope. */
-export async function dashboardSummary(user: AccessSubject): Promise<DashboardSummary> {
-  const all = await listStoreSummaries(user);
+/** Summary cards: computed from all stores in the user's scope (pass them in if already loaded). */
+export async function dashboardSummary(user: AccessSubject, loaded?: StoreSummary[]): Promise<DashboardSummary> {
+  const all = loaded ?? (await listStoreSummaries(user));
   const today = todayInIndia();
   const month = formatDateOnly(today).slice(0, 7);
   const active = all.filter((s) => s.overallStatus !== "LAUNCHED" && s.overallStatus !== "DROPPED");
@@ -253,6 +287,8 @@ function storeValueOf(store: { name: string; storeCode: string; state: string; a
 /** Everything the store detail page needs. Returns 404 if the user cannot see the store. KYC and
  * bank values are replaced by "hidden" for users who may not see them (can.viewSensitiveField). */
 export async function getStoreDetail(user: AccessSubject, storeId: string) {
+  // Not a UUID (e.g. a link cut short): the store does not exist; Postgres would reject the value.
+  if (!UUID_RE.test(storeId)) throw notFound("Store not found");
   const store = await prisma.store.findUnique({
     where: { id: storeId },
     include: {
@@ -385,6 +421,7 @@ export async function getStoreDetail(user: AccessSubject, storeId: string) {
     .filter((m): m is NonNullable<typeof m> => m !== null);
 
   const area = store.carpetAreaSqft;
+  const glance = glanceOf(store, flowModules(store.modules), (t) => tracked.get(t)?.pendingFrom ?? null, names, today);
   return {
     id: store.id,
     storeCode: store.storeCode,
@@ -422,6 +459,8 @@ export async function getStoreDetail(user: AccessSubject, storeId: string) {
     /** Everyone who can see the store: the list for a snag's responsible person. */
     people: assignablePeople(people, store),
     modules,
+    /** Where the store is now, what is next and who it is waiting on. */
+    glance,
     activity: activity.map((a) => ({ ...a, createdAt: a.createdAt.toISOString(), userName: a.user?.name ?? "System" })),
   };
 }
@@ -543,12 +582,20 @@ export async function myTasks(user: AccessSubject) {
       .map((m) => {
         const waitingFor = missingPrerequisites(m.moduleType, s.modules).map((r) => names[r] ?? r);
         const t = templates.find((x) => x.moduleType === m.moduleType);
+        const code = getModuleDefinition(m.moduleType)?.code ?? "";
+        // Red / Amber / Green of this step in words (same rule as the weekly RAG).
+        const glance = stepGlance(
+          { moduleType: m.moduleType, code, displayName: names[m.moduleType] ?? m.moduleType, status: m.status, approvalStatus: m.approvalStatus, details: m.details, plannedStart: m.plannedStart, plannedEnd: m.plannedEnd, waiting: waitingFor.length > 0, pendingFrom: null },
+          today,
+        );
         return {
           id: m.id,
           moduleType: m.moduleType,
           displayName: names[m.moduleType] ?? m.moduleType,
-          code: getModuleDefinition(m.moduleType)?.code ?? "",
+          code,
           sortOrder: moduleOrder(m.moduleType),
+          rag: glance.rag,
+          ragText: glance.reason === "late-waiting" && waitingFor.length ? `held up by ${waitingFor[0]}` : glance.text,
           status: m.status,
           approvalStatus: m.approvalStatus,
           approverTeam: t?.approverTeam ?? null,
@@ -692,12 +739,13 @@ export interface ActivityFilters {
 }
 
 const ACTIVITY_VIEWS = ["all", "pending", "overdue", "completed", "notstarted"] as const;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Activity report filters from the page's or the export's query string. */
 export function parseActivityFilters(get: (key: string) => string | null | undefined): ActivityFilters {
   const v = (k: string) => get(k)?.trim() || undefined;
   const view = v("view");
-  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const uuid = UUID_RE;
   const storeId = v("storeId");
   const person = v("person");
   return {

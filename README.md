@@ -55,7 +55,7 @@ Production mode: `npm run build && npm start`. To sign in from a phone on the sa
 
 ## Demo accounts (development only)
 
-Password for all: **`Demo@2026`** (`SEED_PASSWORD` in `.env`). All data is fictional and labelled "Demo".
+Password for all: the `SEED_PASSWORD` you set in `.env` before seeding (never write it in this public repository; a deployed site must use its own password). All data is fictional and labelled "Demo".
 
 | Role | E-mail | Sees |
 |---|---|---|
@@ -94,6 +94,7 @@ Re-running `npm run db:seed` resets the demo data.
 
 **Built and tested**
 - Login: e-mail + password until e-mail sending is set up; then a 6-digit code by e-mail only (10 minutes, 5 tries, one use). 8-hour JWT cookie, 4 roles (HQ, Regional Manager, Store owner, Sangeetha team) plus teams; access is checked on every API call and page
+- **At a glance** (14 Dec): the HQ home is one board — a row per store with its 21 steps as dots (● done, ○ to do, the current step ringed), the step it is on, who it is waiting on (Pending From), the launch date and one status in words: Red (late or blocked), Amber (due within 3 days, late to start, or waiting for an approval or payment), Green (on track) or Done (launched); same rules as the weekly RAG. The store × stage grid and the summary cards are under "Detailed view". The store page, My stores and My tasks show the same at the top
 - **SOP flow page per store.** It mirrors the slides: stages 1–7, the T-7 panel, on-site order, the 8 department tracks and the all-green gate, with who does each step, the approver and what each step waits for
 - **Weekly RAG** report (slide 11) with Excel and PDF export, sent to all staff every Monday; store × stage grid on the dashboard
 - **My tasks** for team members: what to do now, what has been sent for approval, what is coming up
@@ -133,7 +134,7 @@ Re-running `npm run db:seed` resets the demo data.
 ## Checks
 
 ```bash
-npm test          # 120 unit tests (SOP rules, status, step rules, scheduling, access, store codes, TAT incl. from the token advance, responsibility, floors, PIN code, WhatsApp)
+npm test          # 139 unit tests (SOP rules, status, step rules, scheduling, access, store codes, TAT incl. from the token advance, responsibility, floors, PIN code, WhatsApp, the at-a-glance board)
 npm run typecheck
 npm run lint
 ```
