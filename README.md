@@ -53,7 +53,17 @@ Production mode: `npm run build && npm start`. To sign in from a phone on the sa
 2. Run `npm run db:sync-steps`. This adds the new steps to every store, retires the old module types and recomputes statuses.
 3. Existing stores move to the new steps. New steps start as Not Started, so many stores show an earlier status than before. A store that already had keys keeps them: its handover counts as accepted and its department tracks are scheduled from that date.
 
+## Live site (from 20 Dec 2026)
+
+- https://sangeetha-store-tracker.vercel.app (Vercel). A push to `main` deploys it.
+- **Real stores only.** The demo stores, their files and alerts were deleted on 20 Dec 2026 and the demo logins switched off. A full backup was kept outside this repository. Never run `npm run db:seed` against the live database; train on a local copy.
+- **Live accounts:** HQ admin (held by Tactick; its password is kept privately, never in this repository), Manjunath J and Sumanth. Other staff are added in Settings → Users from Sangeetha's staff list.
+- **Database changes:** apply a migration to the live database (and record it in `_prisma_migrations`) before pushing code that needs it. Take a backup first.
+- **Before switching on e-mail codes** (`RESEND_API_KEY` + `EMAIL_FROM`): give the HQ admin account a real mailbox. Its address ends in `.test`, which cannot receive a code, and passwords stop working then (except demo addresses while `DEMO_PASSWORD_LOGIN=1`), so it could no longer sign in.
+
 ## Demo accounts (development only)
+
+These exist only in a local or training database after `npm run db:seed`. They are switched off on the live site.
 
 Password for all: the `SEED_PASSWORD` you set in `.env` before seeding (never write it in this public repository; a deployed site must use its own password). All data is fictional and labelled "Demo".
 
@@ -118,6 +128,9 @@ Re-running `npm run db:seed` resets the demo data.
 - Race-safe: two people saving, approving, recording or closing the same thing at once — the first one counts and the second is asked to refresh; store codes stay unique when stores are added at the same moment; the daily and weekly alerts run once
 - Add to Home screen (web app manifest and icons)
 - Uploaded files stored in the database (table `file_blobs`, works on Vercel), served only after an access check
+- **Sign-in lockout** (20 Dec): 5 wrong passwords or e-mail codes lock the account for 15 minutes. HQ setting a new password unlocks it. A locked account is sent no new code, and the answer does not say so
+- **MOU files** (20 Dec): MOU copies and signed MOUs may hold the landlord's PAN, Aadhaar and bank details, so they open only for Accounts, Legal and the person who uploaded them. Everyone else, HQ included, sees "Hidden (KYC)" with no link
+- **Security headers** (20 Dec): no framing by other sites, `nosniff`, HSTS, a strict referrer policy and only camera and location allowed
 
 **Deferred**
 - Offline use, vendor logins (not needed)
@@ -134,10 +147,12 @@ Re-running `npm run db:seed` resets the demo data.
 ## Checks
 
 ```bash
-npm test          # 139 unit tests (SOP rules, status, step rules, scheduling, access, store codes, TAT incl. from the token advance, responsibility, floors, PIN code, WhatsApp, the at-a-glance board)
+npm test          # 148 unit tests (SOP rules, status, step rules, scheduling, access, store codes, TAT incl. from the token advance, responsibility, floors, PIN code, WhatsApp, the at-a-glance board, sign-in lockout, MOU files)
 npm run typecheck
 npm run lint
 ```
+
+End-to-end on 20 Dec (go-live): 28 checks over the real API on a throwaway local database, all passed — 5 wrong passwords lock only that account (also with 12 tries at once), the right password is refused while locked, HQ setting a password unlocks it, a correct sign-in resets the count; a signed MOU opens for Accounts and Legal and is refused for Marketing, HQ and RK, whose page shows it as hidden; all security headers; 128 page loads across 8 roles with no server errors. With e-mail codes on, 9 more: wrong codes count across a new code, the 6th try is locked and a locked account is sent no code. On the live site after the clean start, 15 read-only checks passed (the old demo password refused, the HQ admin signs in, no stores, 3 active accounts, every HQ page and the exports load).
 
 End-to-end on 14 Dec (client answers): 69 checks over the real API on a throwaway local database, all passed — floors to the 5th (unknown floor and Other without a description refused), keys + 38 days, PAN visible to Legal but not the bank account, RK approving the interiors quotation (Leadership refused), Manju recording the APX PO (Accounts refused), TAT from the token advance in the activity report, snags with a required responsible person (who can change it, alerts, fix by the responsible person, Manju closing, RK refused, send back with a reason), soft launch by the ASM only, Excel and PDF for every report (store owners: their own store report only), mobile numbers (format, duplicates, HQ only), and every page for 16 users. PIN replace checked in the browser. Stress test on the same build: 30+ simultaneous first page loads (daily alerts sent once), 40 stores created at once (unique codes), 8 simultaneous approvals / fixes / closes (applied once), HO payment and APX PO recorded at the same moment (nothing lost), 10 simultaneous saves, 600 mixed requests at 25 at a time and 16 concurrent exports — no server errors.
 

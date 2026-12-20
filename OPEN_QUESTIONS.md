@@ -6,6 +6,19 @@ Source of truth: **`Sangeetha_New_Outlet_Launch_SOP_v2.pptx`** (11 slides), buil
 
 **Answered 14 Dec 2026** (Sangeetha, question sheet "Store Launch Tracker - Questions for Sangeetha (Dec 2026)"): see "Decisions (14 Dec 2026)" below. Built and live the same day.
 
+**Go-live 20 Dec 2026** (Tactick): see "Decisions (20 Dec 2026)" below.
+
+**Still needed from Sangeetha (20 Dec 2026):** the staff list (14 Dec item 3); the sender e-mail address and the person who adds the 3 DNS records (items 1–2); the WhatsApp Business number (item 7); the answers to the follow-up questions sent on 14 Dec. **Still to do at Tactick:** move the data to Mumbai (item 8).
+
+## Decisions (20 Dec 2026)
+| # | Question | Decision | In the app |
+|---|---|---|---|
+| 1 | Demo data on the live site | Clean start | Done: the 9 demo stores, their files and alerts were deleted and the 21 demo logins switched off. A full backup was kept outside this repository. Live has real accounts only: HQ admin, Manju and Sumanth. Training uses a local copy. |
+| 2 | Who holds the HQ admin login | Tactick | Done: new private password (never in this repository), renamed "HQ Admin (Tactick)". Its address ends in `.test`, which cannot receive a code, so it needs a real mailbox before e-mail codes are switched on. |
+| 3 | Password guessing | Lock after 5 wrong tries | Done: 5 wrong passwords or codes lock the account for 15 minutes. HQ setting a new password unlocks it. A locked account is sent no new code. |
+| 4 | MOU files (may hold the landlord's PAN, Aadhaar and bank details) | Accounts and Legal only | Done: MOU copies and signed MOUs open only for Accounts, Legal and the person who uploaded them. Everyone else, HQ included, sees "Hidden (KYC)". |
+| 5 | Browser security headers | Yes | Done: no framing by other sites, `nosniff`, HSTS, strict referrer policy, only camera and location allowed. |
+
 ## Decisions (14 Dec 2026)
 | # | Question | Answer | In the app |
 |---|---|---|---|
