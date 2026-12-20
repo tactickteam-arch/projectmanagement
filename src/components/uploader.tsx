@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, FileText, Loader2, Trash2, Upload } from "lucide-react";
+import { Camera, FileText, Loader2, Lock, Trash2, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -128,6 +128,13 @@ export function Uploader({
         <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">
           {files.map((f) => (
             <li key={f.id} className="relative">
+              {f.hidden ? (
+                // An MOU file (may hold KYC) this user may not open: show that it is there, not the file.
+                <span className="flex aspect-square flex-col items-center justify-center gap-1 rounded-md border bg-muted p-2 text-center text-[11px] text-muted-foreground">
+                  <Lock className="size-5" aria-hidden />
+                  <span>Hidden (KYC)</span>
+                </span>
+              ) : (
               <a href={`/api/files/${f.id}`} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-md border bg-muted">
                 {f.fileType.startsWith("image/") ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -139,7 +146,8 @@ export function Uploader({
                   </span>
                 )}
               </a>
-              <p className="mt-0.5 truncate text-[10px] text-muted-foreground" title={f.fileName}>{f.fileType.startsWith("image/") ? `${f.fileName} · ` : ""}{formatBytes(f.sizeBytes)}</p>
+              )}
+              <p className="mt-0.5 truncate text-[10px] text-muted-foreground" title={f.hidden ? undefined : f.fileName}>{f.hidden ? "Accounts and Legal only" : `${f.fileType.startsWith("image/") ? `${f.fileName} · ` : ""}${formatBytes(f.sizeBytes)}`}</p>
               {canEdit && (
                 <button
                   type="button"

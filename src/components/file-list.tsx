@@ -1,4 +1,4 @@
-import { FileText } from "lucide-react";
+import { FileText, Lock } from "lucide-react";
 import { formatBytes, formatDateTime } from "@/lib/format";
 
 export interface FileItem {
@@ -11,6 +11,8 @@ export interface FileItem {
   /** Design versions: when this version was approved as the final one, and by whom. */
   approvedAt?: string | null;
   approvedBy?: { name: string } | null;
+  /** An MOU file (may hold KYC) this user may not open: listed without a link (decided 20 Dec 2026). */
+  hidden?: boolean;
 }
 
 export const TAG_LABELS: Record<string, string> = {
@@ -30,13 +32,15 @@ export const TAG_LABELS: Record<string, string> = {
   design_signboard: "Sign board design",
   permit: "Permit",
   document: "Document",
+  mou_copy: "MOU copy",
+  signed_mou: "Signed MOU",
 };
 
 /** Thumbnails for photos and rows for documents; all served via the access-checked /api/files route. */
 export function FileGallery({ files, empty = "No files yet." }: { files: FileItem[]; empty?: string }) {
   if (!files.length) return <p className="text-sm text-muted-foreground">{empty}</p>;
-  const images = files.filter((f) => f.fileType.startsWith("image/"));
-  const docs = files.filter((f) => !f.fileType.startsWith("image/"));
+  const images = files.filter((f) => !f.hidden && f.fileType.startsWith("image/"));
+  const docs = files.filter((f) => f.hidden || !f.fileType.startsWith("image/"));
   return (
     <div className="space-y-3">
       {images.length > 0 && (
@@ -57,9 +61,15 @@ export function FileGallery({ files, empty = "No files yet." }: { files: FileIte
           {docs.map((f) => (
             <li key={f.id} className="flex items-center gap-3 px-3 py-2 text-sm">
               <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-              <a href={`/api/files/${f.id}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate hover:underline">
-                {f.fileName}
-              </a>
+              {f.hidden ? (
+                <span className="flex min-w-0 flex-1 items-center gap-1.5 truncate text-muted-foreground">
+                  <Lock className="size-3.5 shrink-0" aria-hidden /> Hidden (KYC): Accounts and Legal only
+                </span>
+              ) : (
+                <a href={`/api/files/${f.id}`} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate hover:underline">
+                  {f.fileName}
+                </a>
+              )}
               <span className="hidden text-xs text-muted-foreground sm:inline">{TAG_LABELS[f.tag ?? ""] ?? f.tag}</span>
               <span className="text-xs text-muted-foreground">{formatBytes(f.sizeBytes)}</span>
               <span className="hidden text-xs text-muted-foreground md:inline">{formatDateTime(f.uploadedAt)}</span>

@@ -70,6 +70,13 @@ export const SENSITIVE_VIEW_TEAMS: readonly string[] = ["ACCOUNTS"];
  * (not the Aadhaar or bank details). */
 export const SENSITIVE_FIELD_TEAMS: Readonly<Record<string, readonly string[]>> = { landlordPan: ["LEGAL"] };
 
+/** Files that may hold the landlord's KYC and bank details: the MOU copy (step 1, point 36) and the
+ * signed MOU (step 3). Decided 20 Dec 2026 (maintenance finding F5): opened only by Accounts, who
+ * verify KYC, and Legal, who execute the MOU, plus the person who uploaded the file. Everyone else
+ * who can see the store (HQ included, as with KYC values) sees that the file exists, not the file. */
+export const SENSITIVE_FILE_TAGS: readonly string[] = ["mou_copy", "signed_mou"];
+export const SENSITIVE_FILE_TEAMS: readonly string[] = ["ACCOUNTS", "LEGAL"];
+
 
 export function isTeamKey(k: string): k is TeamKey {
   return k in TEAMS;

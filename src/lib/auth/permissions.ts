@@ -1,4 +1,4 @@
-import { DESIGN_APPROVER, SENSITIVE_FIELD_TEAMS, SENSITIVE_VIEW_TEAMS, SITE_PHOTOS, SNAG_CLOSER, STORE_CREATOR, STORE_OWNER_TEAM } from "@/lib/teams";
+import { DESIGN_APPROVER, SENSITIVE_FIELD_TEAMS, SENSITIVE_FILE_TAGS, SENSITIVE_FILE_TEAMS, SENSITIVE_VIEW_TEAMS, SITE_PHOTOS, SNAG_CLOSER, STORE_CREATOR, STORE_OWNER_TEAM } from "@/lib/teams";
 import { canViewStore, type AccessSubject } from "./access";
 
 /**
@@ -47,6 +47,10 @@ export const can = {
   /** See one KYC field: Accounts (all of them), or a team allowed that field (Legal: the PAN). */
   viewSensitiveField: (u: AccessSubject, s: StoreRef, key: string) =>
     u.role !== "STORE_OWNER" && canViewStore(u, s) && inTeams(u, [...SENSITIVE_VIEW_TEAMS, ...(SENSITIVE_FIELD_TEAMS[key] ?? [])]),
+  /** Open a file. MOU files (may hold KYC) only for Accounts and Legal, and whoever uploaded them. */
+  viewFile: (u: AccessSubject & { id: string }, s: StoreRef, file: { tag: string | null; uploadedById: string }) =>
+    canViewStore(u, s) &&
+    (!SENSITIVE_FILE_TAGS.includes(file.tag ?? "") || u.id === file.uploadedById || (u.role !== "STORE_OWNER" && inTeams(u, SENSITIVE_FILE_TEAMS))),
   /** Approve (lock) or unlock the final version of a design: Sumanth ("Approves final designs"), and HQ as admin. */
   approveDesign: (u: AccessSubject, s: StoreRef) =>
     u.role === "SUPER_ADMIN" || (u.role !== "STORE_OWNER" && canViewStore(u, s) && inTeams(u, [DESIGN_APPROVER])),

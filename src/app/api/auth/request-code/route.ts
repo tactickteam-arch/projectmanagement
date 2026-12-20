@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { errorResponse } from "@/lib/api";
 import { CODE_RESEND_MS, CODE_TTL_MS, hashLoginCode, loginMode, newLoginCode } from "@/lib/auth/login-code";
+import { isLocked } from "@/lib/auth/lockout";
 import { prisma } from "@/lib/db";
 import { sendEmail } from "@/lib/email";
 import { appUrl } from "@/lib/services/email-alerts";
@@ -18,8 +19,10 @@ export async function POST(request: Request) {
     const { email } = parsed.data;
     const sentMsg = { ok: true, message: `If ${email} has an account, a sign-in code is on its way. It is valid for 10 minutes.` };
 
-    const user = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true, isActive: true, loginCodeSentAt: true } });
-    if (!user || !user.isActive) return NextResponse.json(sentMsg);
+    const user = await prisma.user.findUnique({ where: { email }, select: { id: true, name: true, isActive: true, loginCodeSentAt: true, lockedUntil: true } });
+    // No new code while the account is locked by wrong tries (the answer stays the same, so it
+    // reveals nothing); the code page says it is locked.
+    if (!user || !user.isActive || isLocked(user)) return NextResponse.json(sentMsg);
     if (user.loginCodeSentAt && Date.now() - user.loginCodeSentAt.getTime() < CODE_RESEND_MS) {
       return NextResponse.json({ error: "A code was just sent. Wait a minute before asking for a new one." }, { status: 429 });
     }

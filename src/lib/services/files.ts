@@ -162,7 +162,8 @@ export async function deleteAttachment(user: CurrentUser, attachmentId: string) 
 export async function readAttachment(user: CurrentUser, attachmentId: string) {
   const att = await prisma.attachment.findUnique({ where: { id: attachmentId }, include: { storeModule: { select: { storeId: true } } } });
   if (!att) throw notFound("File not found");
-  await getStoreForUser(user, att.storeModule.storeId);
+  const store = await getStoreForUser(user, att.storeModule.storeId);
+  if (!can.viewFile(user, store, att)) throw forbidden("This file may hold the landlord's KYC. Only Accounts and Legal can open it.");
   try {
     return { att, data: await storage.get(att.fileUrl) };
   } catch {

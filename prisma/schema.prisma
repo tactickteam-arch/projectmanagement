@@ -80,6 +80,10 @@ model User {
   loginCodeExpiresAt DateTime? @map("login_code_expires_at") @db.Timestamptz(6)
   loginCodeSentAt    DateTime? @map("login_code_sent_at") @db.Timestamptz(6)
   loginCodeAttempts  Int       @default(0) @map("login_code_attempts")
+  /// Wrong passwords and wrong e-mail codes in a row (15-Dec maintenance F3/F4, live 20 Dec 2026).
+  /// The 5th locks the account for 15 minutes; a correct sign-in resets it.
+  failedLogins       Int       @default(0) @map("failed_logins")
+  lockedUntil        DateTime? @map("locked_until") @db.Timestamptz(6)
   createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   ownedStores         Store[]        @relation("StoreOwner")

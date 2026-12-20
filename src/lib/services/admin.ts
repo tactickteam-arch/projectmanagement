@@ -98,7 +98,12 @@ export async function updateUser(user: CurrentUser, userId: string, raw: unknown
     data.teams = input.teams;
   }
   if (input.phone !== undefined) data.phone = input.phone;
-  if (input.password) data.passwordHash = await bcrypt.hash(input.password, 12);
+  if (input.password) {
+    data.passwordHash = await bcrypt.hash(input.password, 12);
+    // A new password from HQ also unlocks an account locked by wrong tries.
+    data.failedLogins = 0;
+    data.lockedUntil = null;
+  }
   try {
     await prisma.user.update({ where: { id: userId }, data });
   } catch (e) {

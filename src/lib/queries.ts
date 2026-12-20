@@ -295,7 +295,7 @@ export async function getStoreDetail(user: AccessSubject, storeId: string) {
       owner: { select: { id: true, name: true, email: true, phone: true } },
       modules: {
         include: {
-          attachments: { where: { snagId: null, siteUpdateId: null }, orderBy: { uploadedAt: "asc" }, select: { id: true, fileType: true, fileName: true, tag: true, sizeBytes: true, uploadedAt: true, approvedAt: true, approvedBy: { select: { name: true } } } },
+          attachments: { where: { snagId: null, siteUpdateId: null }, orderBy: { uploadedAt: "asc" }, select: { id: true, fileType: true, fileName: true, tag: true, sizeBytes: true, uploadedAt: true, uploadedById: true, approvedAt: true, approvedBy: { select: { name: true } } } },
           approvedBy: { select: { name: true } },
           updatedBy: { select: { name: true } },
           assignee: { select: { id: true, name: true } },
@@ -414,7 +414,8 @@ export async function getStoreDetail(user: AccessSubject, storeId: string) {
         overdue: isOverdue(m.plannedEnd, m.status, today),
         daysOverdue: daysOverdue(m.plannedEnd, m.status, today),
         commentCount: m._count.comments,
-        attachments: m.attachments.map((a) => ({ ...a, uploadedAt: a.uploadedAt.toISOString(), approvedAt: a.approvedAt?.toISOString() ?? null })),
+        // MOU files the user may not open (KYC) are listed without a link.
+        attachments: m.attachments.map(({ uploadedById, ...a }) => ({ ...a, uploadedAt: a.uploadedAt.toISOString(), approvedAt: a.approvedAt?.toISOString() ?? null, hidden: !can.viewFile(user, store, { tag: a.tag, uploadedById }) })),
         canApproveDesign: can.approveDesign(user, store),
       };
     })
