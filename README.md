@@ -130,6 +130,7 @@ Re-running `npm run db:seed` resets the demo data.
 - Uploaded files stored in the database (table `file_blobs`, works on Vercel), served only after an access check
 - **Sign-in lockout** (20 Dec): 5 wrong passwords or e-mail codes lock the account for 15 minutes. HQ setting a new password unlocks it. A locked account is sent no new code, and the answer does not say so
 - **MOU files** (20 Dec): MOU copies and signed MOUs may hold the landlord's PAN, Aadhaar and bank details, so they open only for Accounts, Legal and the person who uploaded them. Everyone else, HQ included, sees "Hidden (KYC)" with no link
+- **Mistyped dates** (21 Dec): the keys, soft launch, payment, signature and stock arrival dates cannot be in the future, and any date with an impossible day or a year more than 5 years away is refused with a clear message
 - **Security headers** (20 Dec): no framing by other sites, `nosniff`, HSTS, a strict referrer policy and only camera and location allowed
 
 **Deferred**
@@ -147,7 +148,7 @@ Re-running `npm run db:seed` resets the demo data.
 ## Checks
 
 ```bash
-npm test          # 148 unit tests (SOP rules, status, step rules, scheduling, access, store codes, TAT incl. from the token advance, responsibility, floors, PIN code, WhatsApp, the at-a-glance board, sign-in lockout, MOU files)
+npm test          # 151 unit tests (SOP rules, status, step rules, scheduling, access, store codes, TAT incl. from the token advance, responsibility, floors, PIN code, WhatsApp, the at-a-glance board, sign-in lockout, MOU files, mistyped dates)
 npm run typecheck
 npm run lint
 ```

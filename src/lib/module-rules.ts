@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ApprovalStatus, ModuleStatus } from "@/generated/prisma/enums";
+import { dateProblem } from "@/lib/dates";
 import { acProblems, maskAadhaar, powerLoadProblems, preKeyProblems } from "@/lib/sop-rules";
 import { isDone, type ModuleState } from "@/lib/status";
 import { getModuleDefinition, MATERIAL_ORDERING, SIGN_BOARD } from "@/modules";
@@ -66,7 +67,10 @@ export function fieldSchema(f: FieldDef): z.ZodType | null {
     case "percent":
       return numberSchema(f);
     case "date":
-      return z.string().regex(DATE_RE, `${f.label} must be a date`);
+      return z.string().superRefine((v, ctx) => {
+        const problem = DATE_RE.test(v) ? dateProblem(v) : "must be a date";
+        if (problem) ctx.addIssue({ code: "custom", message: `${f.label}: ${problem}` });
+      });
     case "yesno":
     case "task":
       return z.boolean();
@@ -87,6 +91,22 @@ export function fieldSchema(f: FieldDef): z.ZodType | null {
     case "file":
       return null; // files are attachments, not details
   }
+}
+
+/** Dates of something that has happened (Day 0, the launch, a payment, a signature). A future one is
+ * a typing mistake: it would show the store as launched, or start the setup clock, too early. The
+ * expected key date, the planned launch and the landlord's due date may lie ahead. */
+const EVENT_DATE_KEYS: readonly string[] = ["handoverDate", "softLaunchDate", "paidOn", "mouSignedOn", "agreementDate", "balanceDepositPaidOn", "stockArrivedOn"];
+
+/** Field key → message for every event date after `today`. */
+export function futureDateErrors(fields: readonly Pick<FieldDef, "key" | "label" | "type">[], values: Record<string, unknown>, today: Date): Record<string, string> {
+  const limit = today.toISOString().slice(0, 10);
+  const errors: Record<string, string> = {};
+  for (const f of fields) {
+    const v = values[f.key];
+    if (f.type === "date" && EVENT_DATE_KEYS.includes(f.key) && typeof v === "string" && v > limit) errors[f.key] = `${f.label} cannot be in the future.`;
+  }
+  return errors;
 }
 
 type Sibling = Pick<ModuleState, "moduleType" | "status" | "approvalStatus" | "details">;
@@ -200,6 +220,7 @@ export function checkModuleRules(i: ModuleRuleInput): Record<string, string> {
     const changed = (a: Date | null, b: Date | null | undefined) => (a?.getTime() ?? null) !== (b?.getTime() ?? null);
     if (i.next.actualStart && i.next.actualStart > i.today && changed(i.next.actualStart, i.stored?.actualStart)) errors.actualStart = "Actual start date cannot be in the future.";
     if (i.next.actualEnd && i.next.actualEnd > i.today && changed(i.next.actualEnd, i.stored?.actualEnd)) errors.actualEnd = "Actual end date cannot be in the future.";
+    for (const [key, message] of Object.entries(futureDateErrors(i.fields ?? [], i.details ?? {}, i.today))) errors[`details.${key}`] = message;
   }
   if (i.next.plannedStart && i.next.plannedEnd && i.next.plannedEnd < i.next.plannedStart) {
     errors.plannedEnd = "Planned end date cannot be before the planned start date.";

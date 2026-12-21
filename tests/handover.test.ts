@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { afterFailure, isLocked, LOCK_AFTER, LOCK_MINUTES, lockedMessage, minutesLeft } from "../src/lib/auth/lockout";
 import { can } from "../src/lib/auth/permissions";
-import { MODULE_DEFINITIONS } from "../src/modules";
+import { dateProblem, parseDateOnly } from "../src/lib/dates";
+import { checkModuleRules, detailsSchema, futureDateErrors } from "../src/lib/module-rules";
+import { getModuleDefinition, MODULE_DEFINITIONS } from "../src/modules";
 import { SENSITIVE_FILE_TAGS } from "../src/lib/teams";
 
 // Go-live hardening, 20 Dec 2026 (maintenance findings F3, F4, F5).
@@ -71,5 +73,47 @@ describe("MOU files are KYC (F5)", () => {
     assert.equal(can.viewFile(member("m", ["MARKETING"]), store, photo), true);
     assert.equal(can.viewFile({ id: "owner-1", role: "STORE_OWNER" as const, regionStates: [] }, store, photo), true);
     assert.equal(can.viewFile({ id: "x", role: "STORE_OWNER" as const, regionStates: [] }, store, photo), false, "not someone else's store");
+  });
+});
+
+describe("dates typed by mistake (found in the 21 Dec rehearsal)", () => {
+  const today = parseDateOnly("2026-12-21");
+  const launch = (softLaunchDate: string) =>
+    checkModuleRules({
+      moduleType: "SOFT_LAUNCH",
+      current: { status: "IN_PROGRESS", approvalStatus: "PENDING" },
+      next: { status: "IN_PROGRESS", blockerReason: null, actualStart: null, actualEnd: null, plannedStart: null, plannedEnd: null },
+      missingPrerequisites: [],
+      photoCount: 0,
+      minPhotos: 0,
+      fields: getModuleDefinition("SOFT_LAUNCH")!.fields,
+      details: { softLaunchDate },
+      today,
+    });
+
+  it("a soft launch or key handover that has already happened cannot be dated in the future", () => {
+    assert.match(launch("2027-12-21")["details.softLaunchDate"] ?? "", /cannot be in the future/);
+    assert.equal(launch("2026-12-21")["details.softLaunchDate"], undefined);
+    assert.equal(launch("2026-12-01")["details.softLaunchDate"], undefined);
+    for (const k of ["handoverDate", "softLaunchDate", "paidOn", "mouSignedOn", "agreementDate", "balanceDepositPaidOn", "stockArrivedOn"]) {
+      assert.match(futureDateErrors([{ key: k, label: "X", type: "date" }], { [k]: "2026-12-22" }, today)[k] ?? "", /future/, k);
+    }
+  });
+
+  it("dates that are planned may be in the future", () => {
+    for (const k of ["keyHandoverDate", "plannedLaunchDate", "civilWorkDueDate"]) {
+      assert.deepEqual(futureDateErrors([{ key: k, label: "X", type: "date" }], { [k]: "2027-02-01" }, today), {}, k);
+    }
+  });
+
+  it("an impossible date or a mistyped year gets a clear message, not a server error", () => {
+    assert.equal(dateProblem("2026-12-31", today), null);
+    assert.equal(dateProblem("2024-02-29", today), null);
+    assert.match(dateProblem("2026-02-31", today) ?? "", /valid date/);
+    assert.match(dateProblem("0026-12-21", today) ?? "", /year/);
+    assert.match(dateProblem("2202-01-05", today) ?? "", /year/);
+    const fields = getModuleDefinition("LOCATION_FILING")!.fields;
+    assert.equal(detailsSchema(fields).safeParse({ keyHandoverDate: "2026-02-31" }).success, false);
+    assert.equal(detailsSchema(fields).safeParse({ keyHandoverDate: "0026-12-21" }).success, false);
   });
 });

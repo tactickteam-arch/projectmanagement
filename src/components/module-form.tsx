@@ -338,10 +338,10 @@ export function ModuleForm({
               )}
             </p>
             <div className="flex w-full gap-2 sm:w-auto">
-              <Button variant="outline" className="h-11 flex-1 sm:h-9" onClick={() => save("save")} disabled={!!busy}>
+              <Button variant="outline" className="h-auto min-h-11 sm:h-9 sm:min-h-0" onClick={() => save("save")} disabled={!!busy}>
                 {busy === "save" ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Save draft
               </Button>
-              <Button className="h-11 flex-1 sm:h-9" onClick={() => save("complete")} disabled={!!busy}>
+              <Button className="h-auto min-h-11 min-w-0 flex-1 shrink leading-tight whitespace-normal sm:h-9 sm:min-h-0 sm:whitespace-nowrap" onClick={() => save("complete")} disabled={!!busy}>
                 {busy === "complete" ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} {approver ? `Mark Completed · send to ${approver}` : "Mark done (green)"}
               </Button>
             </div>

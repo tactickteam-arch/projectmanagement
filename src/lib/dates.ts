@@ -17,6 +17,22 @@ export function parseDateOnly(value: string): Date {
   return d;
 }
 
+/** Years either side of today a date may lie; further away is a mistyped year (0026, 2202). */
+const MAX_YEARS_AWAY = 5;
+
+/** What is wrong with a "YYYY-MM-DD" a person entered, or null: a day that does not exist
+ * (31 February) or a mistyped year. */
+export function dateProblem(value: string, today: Date = todayInIndia()): string | null {
+  const year = /^(\d{4})-\d{2}-\d{2}$/.exec(value)?.[1];
+  if (year && Math.abs(Number(year) - today.getUTCFullYear()) > MAX_YEARS_AWAY) return `Check the year: ${year}`;
+  try {
+    parseDateOnly(value);
+    return null;
+  } catch {
+    return "Enter a valid date";
+  }
+}
+
 export function formatDateOnly(date: Date): string {
   return date.toISOString().slice(0, 10);
 }

@@ -4,7 +4,7 @@ import { logActivity } from "@/lib/activity";
 import { canViewStore } from "@/lib/auth/access";
 import type { CurrentUser } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
-import { formatDateOnly, parseDateOnly, todayInIndia } from "@/lib/dates";
+import { dateProblem, formatDateOnly, parseDateOnly, todayInIndia } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
@@ -27,7 +27,10 @@ export type SnagStage = keyof typeof SNAG_STAGES;
 const STAGE_MODULE: Record<SnagStage, string> = { KEY_HANDOVER: KEY_HANDOVER, PRE_LAUNCH: SOFT_LAUNCH };
 export const SNAG_TEAMS = [STORE_OWNER_TEAM, ...TEAM_KEYS] as const;
 
-const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-11-30");
+const ymd = z.string().superRefine((v, ctx) => {
+  const problem = dateProblem(v);
+  if (problem) ctx.addIssue({ code: "custom", message: problem });
+});
 
 export const CreateSnagInput = z.object({
   stage: z.enum(["KEY_HANDOVER", "PRE_LAUNCH"]),

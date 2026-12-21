@@ -4,7 +4,7 @@ import type { Floor, Prisma } from "@/generated/prisma/client";
 import { diff, logActivity } from "@/lib/activity";
 import type { CurrentUser } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
-import { parseDateOnly, todayInIndia } from "@/lib/dates";
+import { dateProblem, parseDateOnly, todayInIndia } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
 import { FLOOR_OTHER_MAX, FLOOR_VALUES, legacyFloor, sortFloors, storeFloors } from "@/lib/floors";
@@ -20,7 +20,10 @@ type Tx = Prisma.TransactionClient;
 const optionalText = (max: number) => z.string().trim().max(max).optional().nullable().transform((v) => v || null);
 const optionalDate = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date")
+  .superRefine((v, ctx) => {
+    const problem = dateProblem(v);
+    if (problem) ctx.addIssue({ code: "custom", message: problem });
+  })
   .optional()
   .nullable()
   .transform((v) => (v ? parseDateOnly(v) : null));

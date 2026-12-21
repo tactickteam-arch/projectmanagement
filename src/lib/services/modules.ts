@@ -4,7 +4,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { diff, logActivity } from "@/lib/activity";
 import type { CurrentUser } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
-import { addDays, formatDateOnly, parseDateOnly, todayInIndia } from "@/lib/dates";
+import { addDays, dateProblem, formatDateOnly, parseDateOnly, todayInIndia } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { AppError, badRequest, conflict, forbidden, notFound } from "@/lib/errors";
 import { formatDate, formatINR } from "@/lib/format";
@@ -15,6 +15,7 @@ import {
   canBeApproved,
   checkModuleRules,
   detailsSchema,
+  futureDateErrors,
   missingBeforeComplete,
   missingPrerequisites,
   sopCheckErrors,
@@ -58,7 +59,10 @@ type StoreRow = {
 
 const date = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a valid date")
+  .superRefine((v, ctx) => {
+    const problem = dateProblem(v);
+    if (problem) ctx.addIssue({ code: "custom", message: problem });
+  })
   .nullable()
   .optional()
   .transform((v) => (v ? parseDateOnly(v) : v === null ? null : undefined));
@@ -540,6 +544,8 @@ export async function recordAfterApproval(user: CurrentUser, moduleId: string, r
   const data = parsed.data as Record<string, unknown>;
   const missing = action.fields.filter((f) => f.required && (data[f.key] === null || data[f.key] === undefined || data[f.key] === ""));
   if (missing.length) throw badRequest(`${missing[0].label} is required`, Object.fromEntries(missing.map((f) => [f.key, `${f.label} is required`])));
+  const future = futureDateErrors(action.fields, data, todayInIndia());
+  if (Object.keys(future).length) throw badRequest(Object.values(future)[0], future);
 
   const details = (mod.details ?? {}) as Record<string, unknown>;
   const wasDone = isDone(mod);
