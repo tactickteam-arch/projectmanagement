@@ -7,6 +7,13 @@ import { stateName } from "@/lib/india-states";
 import { activityReport, parseActivityFilters } from "@/lib/queries";
 import { OVERALL_STATUS_LABELS } from "@/lib/status";
 
+const VIEW_TITLES = {
+  pending: { title: "pending steps", file: "pending" },
+  overdue: { title: "overdue steps", file: "overdue" },
+  completed: { title: "completed steps", file: "completed" },
+  notstarted: { title: "steps not started", file: "not-started" },
+} as const;
+
 /**
  * GET /api/reports/activities — every step with its responsible person, pending from, start / due /
  * completion dates, status and TAT, plus per-person performance; ?format=xlsx or ?format=pdf to download.
@@ -22,10 +29,13 @@ export async function GET(request: Request) {
     if (!format) return NextResponse.json(report);
 
     const one = filters.storeId ? report.stores.find((s) => s.id === filters.storeId) : null;
-    const baseName = one ? `activity-report-${one.storeCode}` : "activity-report";
+    // The view picked on the page is named in the title and the file name, e.g. "Activity report — pending steps".
+    const view = filters.view && filters.view !== "all" ? VIEW_TITLES[filters.view] : null;
+    const baseName = [one ? `activity-report-${one.storeCode}` : "activity-report", view?.file].filter(Boolean).join("-");
+    const title = [one ? `Activity report — ${one.storeCode} ${one.name}` : "Activity report", view?.title].filter(Boolean).join(one ? " · " : " — ");
     // A one-store report does not repeat the store on every PDF row (Excel keeps it, for filtering).
     const storeCols = one ? false : undefined;
-    return reportResponse(format, baseName, one ? `Activity report — ${one.storeCode} ${one.name}` : "Activity report", [
+    return reportResponse(format, baseName, title, [
       {
         name: "Activities",
         columns: [
@@ -82,7 +92,7 @@ export async function GET(request: Request) {
         columns: [
           { header: "Person", key: "name", width: 26 },
           { header: "Steps responsible for", key: "assigned", width: 14 },
-          { header: "Completed", key: "completed", width: 11 },
+          { header: "Completed", key: "completed", width: 12 },
           { header: "On time", key: "onTime", width: 9 },
           { header: "Completed late", key: "late", width: 14 },
           { header: "Average TAT (days)", key: "avgTat", width: 16 },
