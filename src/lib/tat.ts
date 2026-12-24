@@ -20,7 +20,9 @@ export type Tat =
   | { kind: "completed"; days: number; start: string; end: string }
   | { kind: "running"; days: number; start: string }
   /** Started or completed, but a date the TAT needs is missing or the dates are inconsistent. */
-  | { kind: "unknown"; reason: string };
+  | { kind: "unknown"; reason: string }
+  /** Done before the store was added to the tracker (23 Dec 2026): no TAT, it was not tracked here. */
+  | { kind: "before_tracker"; end: string | null };
 
 export interface TatInput {
   status: ModuleStatus;
@@ -30,6 +32,19 @@ export interface TatInput {
   actualEnd: string | null;
   /** ISO timestamp of the last "Mark Completed". */
   completedAt?: string | null;
+  /** Marked done when the store was added part-way (see src/lib/midway.ts). */
+  beforeTracker?: boolean;
+}
+
+/** The step was marked done when its store was added to the tracker part-way. */
+export function isBeforeTracker(details: unknown): boolean {
+  return !!details && typeof details === "object" && !!(details as { beforeTracker?: unknown }).beforeTracker;
+}
+
+/** Done before the tracker and never re-done in it (a step re-done here gets a start date and a real TAT). */
+function beforeTrackerTat(i: TatInput): Tat | null {
+  if (!i.beforeTracker || i.status !== "COMPLETED" || i.actualStart) return null;
+  return { kind: "before_tracker", end: i.actualEnd && DATE_RE.test(i.actualEnd.slice(0, 10)) ? i.actualEnd.slice(0, 10) : null };
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -46,6 +61,8 @@ function safeDate(v: string | null | undefined): Date | null {
 /** `today` as YYYY-MM-DD (India date). */
 export function computeTat(i: TatInput, today: string): Tat {
   if (i.status === "NOT_STARTED") return { kind: "not_started" };
+  const before = beforeTrackerTat(i);
+  if (before) return before;
   const start = safeDate(i.actualStart);
   if (!start) return { kind: "unknown", reason: "Start date missing" };
   const now = safeDate(today) ?? todayInIndia();
@@ -84,6 +101,8 @@ export function tatStartOf(moduleType: string, actualStart: string | null, token
 
 /** TAT of a step of a store, with the token advance rule applied. */
 export function stepTat(i: TatInput & { moduleType: string }, tokenDoneOn: string | null, today: string): { tat: Tat; start: string | null; fromToken: boolean } {
+  const before = beforeTrackerTat(i);
+  if (before) return { tat: before, start: null, fromToken: false };
   const from = tatStartOf(i.moduleType, i.actualStart, tokenDoneOn);
   return { tat: computeTat({ ...i, actualStart: from.start }, today), ...from };
 }
@@ -101,6 +120,8 @@ export function tatLabel(t: Tat): string {
       return `${plural(t.days)} so far`;
     case "unknown":
       return t.reason;
+    case "before_tracker":
+      return "Done before the tracker";
   }
 }
 
@@ -121,6 +142,7 @@ export function plannedDays(plannedStart: string | null, plannedEnd: string | nu
  * time); for an open step, today − due once the due date has passed. Null without a due date.
  */
 export function daysLate(t: Tat, plannedEnd: string | null, today: string): number | null {
+  if (t.kind === "before_tracker") return null;
   const due = safeDate(plannedEnd);
   if (!due) return null;
   if (t.kind === "completed") return Math.max(0, daysBetween(due, parseDateOnly(t.end)));

@@ -12,6 +12,8 @@ export interface NavItem {
   exact?: boolean;
   /** Count shown next to the label (e.g. approvals waiting). */
   badge?: number;
+  /** Heading shown above the first item of a group in the sidebar, e.g. "Reports". */
+  group?: string;
 }
 
 export function NavLinks({ items, variant, onNavigate }: { items: NavItem[]; variant: "sidebar" | "top" | "bottom" | "sheet"; onNavigate?: () => void }) {
@@ -39,16 +41,21 @@ export function NavLinks({ items, variant, onNavigate }: { items: NavItem[]; var
 
   return (
     <>
-      {items.map((i) => (
+      {items.map((i, n) => (
+        <div key={i.href}>
+        {(variant === "sidebar" || variant === "sheet") && i.group && i.group !== items[n - 1]?.group && (
+          <p className={cn("px-3 pt-4 pb-1 text-[11px] font-semibold tracking-wider uppercase", variant === "sidebar" ? "text-sidebar-foreground/45" : "text-muted-foreground")}>{i.group}</p>
+        )}
         <Link
-          key={i.href}
           href={i.href}
           onClick={onNavigate}
           aria-current={active(i) ? "page" : undefined}
           className={cn(
-            "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+            "relative flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors",
             variant === "sidebar" &&
-              (active(i) ? "bg-sidebar-accent text-white" : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-white"),
+              (active(i)
+                ? "bg-sidebar-accent text-white before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-sidebar-primary"
+                : "text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-white"),
             variant === "top" && (active(i) ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground"),
             variant === "sheet" && (active(i) ? "bg-accent text-foreground" : "text-foreground hover:bg-accent"),
           )}
@@ -61,6 +68,7 @@ export function NavLinks({ items, variant, onNavigate }: { items: NavItem[]; var
             </span>
           )}
         </Link>
+        </div>
       ))}
     </>
   );

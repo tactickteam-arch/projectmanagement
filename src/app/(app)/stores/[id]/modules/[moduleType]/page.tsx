@@ -14,9 +14,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { requirePageUser } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
 import { displayValue } from "@/lib/field-display";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatDateTime, timeAgo } from "@/lib/format";
 import { getStoreDetailForPage, type ModuleView, type StoreDetail } from "@/lib/queries";
+import { isBeforeTracker } from "@/lib/tat";
 import { listComments } from "@/lib/services/comments";
+import { lastReminder } from "@/lib/services/reminders";
+import { ReminderButton } from "@/components/reminder-button";
+import { reminderFor } from "@/lib/reminder-text";
 import { teamLabel, teamsLabel, whoLabel } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +41,9 @@ export default async function ModulePage({ params }: PageProps<"/stores/[id]/mod
   const approved = m.status === "COMPLETED" && m.approvalStatus === "APPROVED";
   const pending = m.status === "COMPLETED" && m.approvalStatus === "PENDING";
   const preKey = preKeyState(store);
+  const remind = can.sendReminder(user, store) && !m.done ? reminderFor(m.tracking?.pendingFrom, user.id, `${m.code} ${m.displayName}`) : null;
+  const reminder = remind ? { ...remind, last: await lastReminder(m.id) } : null;
+  const before = isBeforeTracker(m.details) && !m.approvedBy ? ((m.details as { beforeTracker?: { by?: string; completedOn?: string | null } }).beforeTracker ?? {}) : null;
 
   return (
     <>
@@ -70,7 +77,16 @@ export default async function ModulePage({ params }: PageProps<"/stores/[id]/mod
           <AlertDescription className="text-amber-900">“{m.approvalComment}”</AlertDescription>
         </Alert>
       )}
-      {approved && (
+      {approved && before && (
+        <Alert className="mb-4 border-emerald-200 bg-emerald-50">
+          <AlertTitle>Done before the store was added to the tracker{before.completedOn ? `, on ${formatDate(before.completedOn)}` : ""}</AlertTitle>
+          <AlertDescription>
+            Marked done by {before.by ?? "HQ"} when the store was added part-way, so it has no approval and no TAT.
+            {m.pendingGates.length > 0 ? ` Not green yet — waiting for: ${m.afterActions.filter((a) => m.pendingGates.includes(a.key)).map((a) => a.label.toLowerCase()).join(", ")}.` : ""}
+          </AlertDescription>
+        </Alert>
+      )}
+      {approved && !before && (
         <Alert className="mb-4 border-emerald-200 bg-emerald-50">
           <AlertTitle>
             {approver ? `Approved by ${m.approvedBy ?? approver} (${approver})` : `Marked done by ${m.approvedBy ?? teamsLabel(m.editTeams)}`} on {formatDateTime(m.approvedAt)}
@@ -100,7 +116,7 @@ export default async function ModulePage({ params }: PageProps<"/stores/[id]/mod
           <ModuleForm storeId={store.id} m={m} areaSqft={store.carpetAreaSqft} preKey={preKey} readOnly={!canEdit} />
         </div>
         <div className="space-y-4">
-          <Responsibility m={m} store={store} />
+          <Responsibility m={m} store={store} reminder={reminder} />
           <StepInfo m={m} approver={approver} />
           {m.afterActions.map((a) => (
             <AfterApprovalForm key={a.key} moduleId={m.id} approved={approved} action={{ ...a, teamsLabel: whoLabel(a.teams) }} />
@@ -169,7 +185,7 @@ function StepInfo({ m, approver }: { m: ModuleView; approver: string | null }) {
 }
 
 /** Who is responsible for the step, who it is pending from, its dates and TAT (activity tracking). */
-function Responsibility({ m, store }: { m: ModuleView; store: StoreDetail }) {
+function Responsibility({ m, store, reminder }: { m: ModuleView; store: StoreDetail; reminder: { last: Awaited<ReturnType<typeof lastReminder>>; to: string[]; what: string } | null }) {
   const t = m.tracking;
   if (!t) return null;
   return (
@@ -191,6 +207,22 @@ function Responsibility({ m, store }: { m: ModuleView; store: StoreDetail }) {
           <p>{t.statusLabel}</p>
           {!m.done && <PendingFromText p={t.pendingFrom} />}
         </div>
+        {reminder && (
+          <div className="space-y-1.5 rounded-lg border border-amber-200 bg-amber-50/50 p-2.5">
+            {reminder.to.length > 0 ? (
+              <ReminderButton moduleId={m.id} to={reminder.to} what={reminder.what} />
+            ) : (
+              <p className="text-xs text-amber-900">Nobody to remind yet: choose the responsible person first.</p>
+            )}
+            {reminder.last && (
+              <p className="text-xs text-muted-foreground">
+                Last reminder {timeAgo(reminder.last.at)}
+                {reminder.last.by ? ` by ${reminder.last.by}` : ""}
+                {reminder.last.to.length ? ` to ${reminder.last.to.join(", ")}` : ""}.
+              </p>
+            )}
+          </div>
+        )}
         <dl className="grid grid-cols-3 gap-2 border-t pt-3 text-xs">
           <div>
             <dt className="text-muted-foreground">Start</dt>

@@ -2,7 +2,7 @@ import type { ApprovalStatus, ModuleStatus, Role } from "@/generated/prisma/enum
 import { formatDateOnly, todayInIndia } from "@/lib/dates";
 import { missingPrerequisites } from "@/lib/module-rules";
 import { isDone, pendingGates } from "@/lib/status";
-import { STORE_OWNER_TEAM, teamLabel, teamsLabel, whoLabel } from "@/lib/teams";
+import { departmentsOf, STORE_OWNER_TEAM, teamLabel, teamsLabel, whoLabel } from "@/lib/teams";
 import { getModuleDefinition } from "@/modules";
 
 /**
@@ -82,6 +82,8 @@ export interface PendingFrom {
   ids: string[];
   /** Team(s) behind the names, e.g. "Boss + CEO". */
   team: string;
+  /** The same teams as keys (e.g. ["LEADERSHIP"]): the departments it is pending with now. */
+  teamKeys: string[];
   /** What they have to do, e.g. "approval", "Token advance payment", "not assigned yet". */
   note: string;
   /** For stage "earlier": the earlier step the delay sits with, e.g. "6·2 Furniture". */
@@ -115,6 +117,7 @@ function own(step: StepForPending, people: readonly Person[], store: StoreRef): 
       names,
       ids: members.map((p) => p.id),
       team: t,
+      teamKeys: [step.approverTeam],
       note: "approval",
       viaStep: null,
       since: isoDay(step.completedAt),
@@ -132,6 +135,7 @@ function own(step: StepForPending, people: readonly Person[], store: StoreRef): 
         names,
         ids: members.map((p) => p.id),
         team: whoLabel(gate.teams),
+        teamKeys: departmentsOf(gate.teams),
         note: gate.label,
         viaStep: null,
         since: isoDay(step.approvedAt),
@@ -146,6 +150,7 @@ function own(step: StepForPending, people: readonly Person[], store: StoreRef): 
       names: [step.assignee.name],
       ids: [step.assignee.id],
       team,
+      teamKeys: [...step.editTeams],
       note: step.status === "NOT_STARTED" ? "to start" : step.status === "BLOCKED" ? "blocked" : step.approvalStatus === "REJECTED" ? "sent back" : "in progress",
       viaStep: null,
       since: step.status === "NOT_STARTED" ? null : step.actualStart,
@@ -157,6 +162,7 @@ function own(step: StepForPending, people: readonly Person[], store: StoreRef): 
     names: [],
     ids: [],
     team,
+    teamKeys: [...step.editTeams],
     note: "not assigned yet",
     viaStep: null,
     since: step.status === "NOT_STARTED" ? null : step.actualStart,
@@ -189,7 +195,7 @@ export function pendingFromAll(steps: readonly StepForPending[], people: readonl
       const via = up?.viaStep ?? `${earlier.code} ${earlier.displayName}`;
       result = up
         ? { ...up, stage: "earlier", viaStep: via, text: `${up.text} — on ${via}` }
-        : { stage: "earlier", names: [], ids: [], team: "", note: "earlier step", viaStep: via, since: null, text: `Waiting for ${via}` };
+        : { stage: "earlier", names: [], ids: [], team: "", teamKeys: [], note: "earlier step", viaStep: via, since: null, text: `Waiting for ${via}` };
     } else {
       result = own(s, people, store);
     }

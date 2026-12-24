@@ -4,16 +4,20 @@ import type { Floor, Prisma } from "@/generated/prisma/client";
 import { diff, logActivity } from "@/lib/activity";
 import type { CurrentUser } from "@/lib/auth/dal";
 import { can } from "@/lib/auth/permissions";
-import { dateProblem, parseDateOnly, todayInIndia } from "@/lib/dates";
+import { addDays, dateProblem, formatDateOnly, parseDateOnly, todayInIndia } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
 import { FLOOR_OTHER_MAX, FLOOR_VALUES, legacyFloor, sortFloors, storeFloors } from "@/lib/floors";
 import { isStateCode } from "@/lib/india-states";
-import { hqRecipients, notifyUsers, teamRecipients } from "@/lib/notify";
+import { midwayProblems } from "@/lib/midway";
+import { midwaySteps } from "@/lib/midway-steps";
+import { hqRecipients, notifyUsers, teamRecipients, teamRecipientsFor } from "@/lib/notify";
 import { activePeople, defaultAssignees } from "@/lib/people";
 import { defaultExpectedKey, planFrom, rolloutTarget } from "@/lib/scheduling";
+import { getTargetLaunchOffsetDays } from "@/lib/settings";
 import { computeOverallStatus, OVERALL_STATUS_LABELS } from "@/lib/status";
 import { formatStoreCode, serialFromCode } from "@/lib/store-code";
+import { MODULE_DEFINITIONS } from "@/modules";
 
 type Tx = Prisma.TransactionClient;
 
@@ -75,7 +79,16 @@ export const CreateStoreInput = z.object({
   state: z.string().refine(isStateCode, "Choose a state"),
   city: z.string().trim().min(2, "City is required").max(80),
   ownerId: z.uuid().optional(),
+  /** Adding a store part-way (HQ only): the steps already done before the tracker. */
+  doneSteps: z
+    .array(z.object({ moduleType: z.string().trim().min(1).max(40), completedOn: z.string().trim().max(10).optional().nullable().transform((v) => v || null) }))
+    .max(40)
+    .optional(),
+  /** Expected keys from the MOU, for a store added part-way whose keys are not received yet. */
+  expectedKeyDate: z.string().trim().max(10).optional().nullable().transform((v) => v || null),
 });
+
+const BEFORE_TRACKER_NOTE = "Done before the store was added to the tracker.";
 
 /** The soft launch date is recorded by the Stage 7 step, the key handover date by RK's approval. */
 export const UpdateStoreInput = z.object({
@@ -107,10 +120,62 @@ export async function createStore(user: CurrentUser, raw: unknown) {
 
   const templates = await prisma.moduleTemplate.findMany({ orderBy: { sortOrder: "asc" } });
   if (templates.length === 0) throw conflict("Module templates are missing. Run the database seed.");
-  // 13-week chart (slide 10): week 1 starts today; keys planned for week 8 until the MOU sheet
-  // gives the expected date; soft launch in week 13.
   const day1 = todayInIndia();
-  const plans = new Map([...planFrom("created", day1, templates), ...planFrom("expectedKey", defaultExpectedKey(day1), templates)].map((p) => [p.moduleType, p]));
+
+  // A store already part-way through the launch (HQ only): checked against the step rules.
+  const doneSteps = input.doneSteps ?? [];
+  const partWay = doneSteps.length > 0 || input.expectedKeyDate !== null;
+  if (partWay && !can.addStorePartWay(user)) throw forbidden("Only HQ can add a store that is already part-way through the launch.");
+  const doneOn = new Map(doneSteps.map((d) => [d.moduleType, d.completedOn]));
+  if (partWay) {
+    const errors: Record<string, string> = {};
+    for (const d of doneSteps) {
+      const problem = d.completedOn ? dateProblem(d.completedOn) : null;
+      if (problem) errors[`date.${d.moduleType}`] = problem;
+    }
+    const keyProblem = input.expectedKeyDate ? dateProblem(input.expectedKeyDate) : null;
+    if (keyProblem) errors.expectedKeyDate = keyProblem;
+    if (!Object.keys(errors).length) {
+      const names = Object.fromEntries(templates.map((t) => [t.moduleType, t.displayName]));
+      Object.assign(errors, midwayProblems({ done: doneSteps, expectedKeyDate: input.expectedKeyDate }, midwaySteps(), formatDateOnly(day1), names));
+    }
+    if (Object.keys(errors).length) throw badRequest(errors._ ?? Object.values(errors)[0], errors);
+  }
+  const keysOn = doneOn.get("KEY_HANDOVER") ?? null;
+  const day0 = keysOn ? parseDateOnly(keysOn) : null;
+  const expectedKeys = day0 ?? (input.expectedKeyDate ? parseDateOnly(input.expectedKeyDate) : null);
+
+  // 13-week chart (slide 10): week 1 starts today; keys planned for week 8 until the MOU sheet
+  // gives the expected date; soft launch in week 13. A store added after its keys is planned from
+  // its Day 0, like any store whose keys were accepted.
+  const plans = new Map(
+    [
+      ...planFrom("created", day1, templates),
+      ...planFrom("expectedKey", expectedKeys ?? defaultExpectedKey(day1), templates),
+      ...(day0 ? planFrom("handover", day0, templates) : []),
+    ].map((p) => [p.moduleType, p]),
+  );
+  const targetLaunchDate = input.targetLaunchDate ?? (day0 ? addDays(day0, await getTargetLaunchOffsetDays()) : rolloutTarget(day1));
+  const at = new Date();
+  const doneData = (moduleType: string): Prisma.StoreModuleCreateWithoutStoreInput | null => {
+    if (!doneOn.has(moduleType)) return null;
+    const on = doneOn.get(moduleType) ?? null;
+    const marker = { by: user.name, at: at.toISOString(), completedOn: on };
+    const details: Record<string, unknown> = { beforeTracker: marker };
+    if (moduleType === "TOKEN_ADVANCE") details.payment = { paidOn: on, recordedBy: user.name, recordedAt: at.toISOString(), beforeTracker: true };
+    if (moduleType === "KEY_HANDOVER") details.handoverDate = on;
+    if (moduleType === "LOCATION_FILING" && expectedKeys) details.keyHandoverDate = formatDateOnly(expectedKeys);
+    return {
+      moduleType,
+      status: "COMPLETED",
+      approvalStatus: "APPROVED",
+      approvalComment: BEFORE_TRACKER_NOTE,
+      approvedAt: at,
+      completedAt: on ? new Date(`${on}T12:00:00+05:30`) : at,
+      actualEnd: on ? parseDateOnly(on) : null,
+      details: details as Prisma.InputJsonValue,
+    };
+  };
   // Each step's responsible person, where only one person can do it (see defaultAssignee).
   const assignees = defaultAssignees(await activePeople(), { state: input.state, ownerId }, templates);
 
@@ -136,23 +201,34 @@ export async function createStore(user: CurrentUser, raw: unknown) {
             storeType: input.storeType ?? null,
             carpetAreaSqft: input.carpetAreaSqft ?? null,
             ...floors,
-            targetLaunchDate: input.targetLaunchDate ?? rolloutTarget(day1),
+            targetLaunchDate,
+            expectedKeyDate: expectedKeys,
+            keyHandoverDate: day0,
             ownerId,
             modules: {
               create: templates.map((t) => ({
                 moduleType: t.moduleType,
                 updatedById: user.id,
                 assigneeId: assignees.get(t.moduleType) ?? null,
-                plannedStart: plans.get(t.moduleType)?.plannedStart ?? null,
-                plannedEnd: plans.get(t.moduleType)?.plannedEnd ?? null,
+                plannedStart: doneOn.has(t.moduleType) ? null : (plans.get(t.moduleType)?.plannedStart ?? null),
+                plannedEnd: doneOn.has(t.moduleType) ? null : (plans.get(t.moduleType)?.plannedEnd ?? null),
+                ...doneData(t.moduleType),
+                ...(t.moduleType === "LOCATION_FILING" && expectedKeys && !doneOn.has(t.moduleType) ? { details: { keyHandoverDate: formatDateOnly(expectedKeys) } } : {}),
               })),
             },
           },
         });
-        await logActivity(tx, { userId: user.id, storeId: store.id, action: "store.created", newValue: { storeCode: store.storeCode, name: store.name } });
+        await logActivity(tx, {
+          userId: user.id,
+          storeId: store.id,
+          action: "store.created",
+          newValue: { storeCode: store.storeCode, name: store.name, ...(partWay ? { addedPartWay: true, stepsDoneBefore: doneSteps.length } : {}) },
+        });
         if (ownerId !== user.id) {
-          await notifyUsers(tx, [ownerId], { type: "store_assigned", message: `You have been assigned a new store: ${store.name} (${store.storeCode}).`, storeId: store.id });
+          const note = partWay ? ` It was added part-way: ${doneSteps.length} of ${templates.length} steps were already done.` : "";
+          await notifyUsers(tx, [ownerId], { type: "store_assigned", message: `You have been assigned a new store: ${store.name} (${store.storeCode}).${note}`, storeId: store.id });
         }
+        if (partWay) await afterPartWayAdd(tx, store, templates, doneOn, user.id);
         return store;
       });
     } catch (e) {
@@ -161,6 +237,38 @@ export async function createStore(user: CurrentUser, raw: unknown) {
     }
   }
   throw conflict("Could not allocate a store code. Please try again.");
+}
+
+/**
+ * After a store is added part-way: one log line per step done before the tracker, the teams of the
+ * steps that can start now are told so, and the overall status is worked out from the done steps.
+ */
+async function afterPartWayAdd(
+  tx: Tx,
+  store: { id: string; name: string; storeCode: string; state: string; ownerId: string },
+  templates: readonly { moduleType: string; displayName: string; editTeams: string[] }[],
+  doneOn: ReadonlyMap<string, string | null>,
+  userId: string,
+) {
+  const modules = await tx.storeModule.findMany({ where: { storeId: store.id }, select: { id: true, moduleType: true, assigneeId: true } });
+  for (const m of modules) {
+    if (!doneOn.has(m.moduleType)) continue;
+    await logActivity(tx, { userId, storeId: store.id, storeModuleId: m.id, action: "module.done_before_tracker", newValue: { completedOn: doneOn.get(m.moduleType) ?? null } });
+  }
+  const startable = MODULE_DEFINITIONS.filter((d) => !doneOn.has(d.moduleType) && d.requires.every((r) => doneOn.has(r)));
+  const recipients = await teamRecipientsFor(tx, store, templates.flatMap((t) => t.editTeams));
+  const notes: Prisma.NotificationCreateManyInput[] = [];
+  for (const d of startable) {
+    const t = templates.find((x) => x.moduleType === d.moduleType);
+    const m = modules.find((x) => x.moduleType === d.moduleType);
+    if (!t || !m) continue;
+    const message = `${store.name} (${store.storeCode}) was added part-way, with ${doneOn.size} of ${templates.length} steps already done. ${t.displayName} can start now.`;
+    for (const id of new Set([...recipients(t.editTeams), ...(m.assigneeId ? [m.assigneeId] : [])])) {
+      if (id !== userId) notes.push({ userId: id, type: "step_unlocked", message, storeId: store.id, storeModuleId: m.id });
+    }
+  }
+  if (notes.length) await tx.notification.createMany({ data: notes });
+  await recalcStoreStatus(tx, store.id, userId);
 }
 
 /** PATCH /api/stores/:id — master fields. State and city are fixed once the store code exists. */

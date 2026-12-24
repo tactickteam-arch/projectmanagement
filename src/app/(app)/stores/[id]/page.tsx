@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarDays, ClipboardCheck, KeyRound, ListTodo, MapPin, User, Zap } from "lucide-react";
+import { CalendarClock, CalendarDays, ClipboardCheck, FileChartColumn, KeyRound, ListTodo, MapPin, User, Zap } from "lucide-react";
 import Link from "next/link";
 import { ActivityList } from "@/components/activity-list";
 import { FileGallery } from "@/components/file-list";
@@ -9,9 +9,12 @@ import { EditStoreDialog, StatusOverride } from "@/components/store-actions";
 import { SitePhotos } from "@/components/site-photos";
 import { SnagPanel } from "@/components/snag-panel";
 import { StoreNow } from "@/components/store-board";
+import { ReminderButton } from "@/components/reminder-button";
+import { reminderFor } from "@/lib/reminder-text";
 import { StepTracker } from "@/components/step-tracker";
 import { Timeline } from "@/components/timeline";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { requirePageUser } from "@/lib/auth/dal";
@@ -50,6 +53,10 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
   const actTotal = setup.reduce((t, m) => t + (m.actualCost ?? 0), 0);
   const interiors = interiorsBudget(store.modules);
   const home = user.role === "STORE_OWNER" ? { label: "My stores", href: "/owner" } : user.role === "TEAM_MEMBER" ? { label: "My tasks", href: "/tasks" } : { label: "Dashboard", href: "/hq" };
+  // Send reminder (23 Dec 2026) about the step the store is on now, to whoever it waits on.
+  const nowStep = store.glance.current ? store.modules.find((m) => m.moduleType === store.glance.current?.moduleType) : undefined;
+  const nowRemind = nowStep && !nowStep.done && can.sendReminder(user, store) ? reminderFor(nowStep.tracking?.pendingFrom, user.id, `${nowStep.code} ${nowStep.displayName}`) : null;
+  const nowReminder = nowStep && nowRemind && nowRemind.to.length > 0 ? <ReminderButton moduleId={nowStep.id} to={nowRemind.to} what={nowRemind.what} /> : null;
 
   return (
     <>
@@ -75,13 +82,18 @@ export default async function StorePage({ params, searchParams }: PageProps<"/st
         }
         actions={
           <>
+            <Button asChild size="sm" variant="outline">
+              <a href={`/api/stores/${store.id}/report`} download>
+                <FileChartColumn className="size-4" aria-hidden /> {store.actualLaunchDate ? "Completion report" : "Progress report"} (PDF)
+              </a>
+            </Button>
             {can.overrideStatus(user) && <StatusOverride storeId={store.id} status={store.overallStatus} />}
             {can.editStoreMaster(user, store) && <EditStoreDialog store={store} />}
           </>
         }
       />
 
-      <StoreNow storeId={store.id} g={store.glance} />
+      <StoreNow storeId={store.id} g={store.glance} action={nowReminder} />
 
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {store.keyHandoverDate ? (

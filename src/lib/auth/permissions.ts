@@ -77,7 +77,13 @@ export const can = {
   recordAfterApproval: (u: AccessSubject, s: StoreRef, teams: readonly string[]) =>
     u.role === "SUPER_ADMIN" || (u.role !== "STORE_OWNER" && canViewStore(u, s) && inTeams(u, teams)),
   comment: (u: AccessSubject, s: StoreRef) => canViewStore(u, s),
+  /** Send a reminder to whoever a step is pending with (23 Dec 2026): HQ, the regional manager, Boss
+   * + CEO, RK and the store creators (Manju), for the stores they see. */
+  sendReminder: (u: AccessSubject, s: StoreRef) =>
+    u.role === "SUPER_ADMIN" || (u.role !== "STORE_OWNER" && canViewStore(u, s) && (u.role === "REGIONAL_MANAGER" || inTeams(u, ["LEADERSHIP", "RK", STORE_CREATOR]))),
   overrideStatus: (u: AccessSubject) => u.role === "SUPER_ADMIN",
+  /** Add a store that is already part-way through the launch, with the steps done before the tracker. */
+  addStorePartWay: (u: AccessSubject) => u.role === "SUPER_ADMIN",
   assignStores: (u: AccessSubject) => u.role === "SUPER_ADMIN",
   manageUsers: (u: AccessSubject) => u.role === "SUPER_ADMIN",
   manageTemplates: (u: AccessSubject) => u.role === "SUPER_ADMIN",

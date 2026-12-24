@@ -5,8 +5,8 @@ import { missingPrerequisites } from "@/lib/module-rules";
 import { activePeople } from "@/lib/people";
 import { pendingFromAll, stepStatusLabel, type PendingFrom, type Person } from "@/lib/responsibility";
 import { isDone, isOverdue } from "@/lib/status";
-import { daysLate, plannedDays, stepTat, tatDays, tatLabel, tokenAdvanceDoneOn, type Tat } from "@/lib/tat";
-import { teamsLabel } from "@/lib/teams";
+import { daysLate, isBeforeTracker, plannedDays, stepTat, tatDays, tatLabel, tokenAdvanceDoneOn, type Tat } from "@/lib/tat";
+import { departmentsOf, STORE_OWNER_TEAM, teamsLabel } from "@/lib/teams";
 import { getModuleDefinition, MODULE_TYPES, moduleOrder } from "@/modules";
 
 /**
@@ -62,6 +62,8 @@ export interface TrackedStep {
   sortOrder: number;
   /** Teams that fill in the step. */
   teams: string;
+  /** Departments (team keys) involved in the step: they fill it in, approve it, or record after the approval. */
+  departments: string[];
   responsible: { id: string; name: string } | null;
   status: ModuleStatus;
   approvalStatus: ApprovalStatus;
@@ -92,6 +94,12 @@ export interface TrackedStep {
 }
 
 const iso = (d: Date | null | undefined) => (d ? formatDateOnly(d) : null);
+
+/** Departments involved in a step: who fills it in, who approves it, who records after the approval (store owner left out). */
+export function stepDepartments(t: { editTeams: readonly string[]; approverTeam: string | null }, moduleType: string): string[] {
+  const gates = (getModuleDefinition(moduleType)?.afterApproval ?? []).flatMap((a) => a.teams);
+  return [...new Set(departmentsOf([...t.editTeams, ...(t.approverTeam ? [t.approverTeam] : []), ...gates]))].filter((k) => k !== STORE_OWNER_TEAM);
+}
 
 /** Tracked steps of one store, in SOP order (retired step types are left out). */
 export function trackSteps(store: TrackedStore, templates: readonly TemplateRef[], people: readonly Person[], today = todayInIndia()): TrackedStep[] {
@@ -124,7 +132,7 @@ export function trackSteps(store: TrackedStore, templates: readonly TemplateRef[
     .map((m) => {
       const t = byType.get(m.moduleType) as TemplateRef;
       const { tat, start: tatStart, fromToken } = stepTat(
-        { moduleType: m.moduleType, status: m.status, actualStart: iso(m.actualStart), actualEnd: iso(m.actualEnd), completedAt: m.completedAt?.toISOString() ?? null },
+        { moduleType: m.moduleType, status: m.status, actualStart: iso(m.actualStart), actualEnd: iso(m.actualEnd), completedAt: m.completedAt?.toISOString() ?? null, beforeTracker: isBeforeTracker(m.details) },
         tokenOn,
         todayStr,
       );
@@ -138,6 +146,7 @@ export function trackSteps(store: TrackedStore, templates: readonly TemplateRef[
         displayName: t.displayName,
         sortOrder: moduleOrder(m.moduleType),
         teams: teamsLabel(t.editTeams),
+        departments: stepDepartments(t, m.moduleType),
         responsible: m.assignee,
         status: m.status,
         approvalStatus: m.approvalStatus,
@@ -150,16 +159,16 @@ export function trackSteps(store: TrackedStore, templates: readonly TemplateRef[
         actualStart: iso(m.actualStart),
         tatStart,
         tatFromToken: fromToken,
-        completedOn: tat.kind === "completed" ? tat.end : null,
+        completedOn: tat.kind === "completed" || tat.kind === "before_tracker" ? tat.end : null,
         tat,
         tatLabel: tatLabel(tat),
         tatDays: tatDays(tat),
         // Days the plan allows, counted from the same day as the TAT.
         plannedDays: plannedDays(fromToken ? tatStart : iso(m.plannedStart), plannedEnd),
-        daysLate: tat.kind === "completed" || isOverdue(m.plannedEnd, m.status, today) ? daysLate(tat, plannedEnd, todayStr) : plannedEnd ? 0 : null,
+        daysLate: tat.kind === "before_tracker" ? null : tat.kind === "completed" || isOverdue(m.plannedEnd, m.status, today) ? daysLate(tat, plannedEnd, todayStr) : plannedEnd ? 0 : null,
         overdue: isOverdue(m.plannedEnd, m.status, today),
         blockerReason: m.blockerReason,
-        approvedBy: m.approvedBy?.name ?? null,
+        approvedBy: m.approvedBy?.name ?? (tat.kind === "before_tracker" ? "Done before the tracker" : null),
         approvedAt: m.approvedAt?.toISOString() ?? null,
       };
     })
@@ -197,6 +206,8 @@ export function performanceByPerson(rows: readonly TrackedStep[]): PersonPerform
   };
   const tats = new Map<string, number[]>();
   for (const r of rows) {
+    // Steps done before the store joined the tracker say nothing about the person now responsible.
+    if (r.tat.kind === "before_tracker") continue;
     if (r.responsible) {
       const p = get(r.responsible.id, r.responsible.name);
       p.assigned++;

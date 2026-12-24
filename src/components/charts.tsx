@@ -1,18 +1,26 @@
 "use client";
 
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, Cell, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatINR } from "@/lib/format";
+
+/** One colour per stage, from the first step (slate) to the launch (green). */
+const STAGE_COLOURS = ["#64748b", "#6366f1", "#8b5cf6", "#0ea5e9", "#06b6d4", "#f59e0b", "#14b8a6", "#22c55e", "#16a34a", "#f97316", "#a1a1aa"];
 
 export function PipelineChart({ data }: { data: { label: string; count: number }[] }) {
   return (
-    <div className="h-56 w-full">
+    <div className="w-full" style={{ height: Math.max(160, data.length * 34 + 24) }}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout="vertical" margin={{ left: 8, right: 16, top: 4, bottom: 4 }}>
+        <BarChart data={data} layout="vertical" margin={{ left: 4, right: 28, top: 4, bottom: 4 }}>
           <CartesianGrid horizontal={false} strokeDasharray="3 3" stroke="var(--border)" />
           <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} stroke="var(--muted-foreground)" />
-          <YAxis type="category" dataKey="label" width={130} tick={{ fontSize: 12 }} stroke="var(--muted-foreground)" />
+          <YAxis type="category" dataKey="label" width={170} tick={{ fontSize: 12 }} stroke="var(--muted-foreground)" interval={0} />
           <Tooltip cursor={{ fill: "var(--muted)" }} formatter={(v) => [v, "Stores"]} />
-          <Bar dataKey="count" fill="var(--chart-2)" radius={[0, 4, 4, 0]} barSize={16} />
+          <Bar dataKey="count" radius={[0, 6, 6, 0]} barSize={18}>
+            {data.map((d, i) => (
+              <Cell key={d.label} fill={STAGE_COLOURS[i % STAGE_COLOURS.length]} />
+            ))}
+            <LabelList dataKey="count" position="right" fontSize={12} fill="var(--foreground)" />
+          </Bar>
         </BarChart>
       </ResponsiveContainer>
     </div>

@@ -13,10 +13,19 @@ import { Textarea } from "@/components/ui/textarea";
 import type { Floor } from "@/generated/prisma/enums";
 import { api, ApiError } from "@/lib/client-api";
 import { INDIA_STATES } from "@/lib/india-states";
+import { midwayProblems } from "@/lib/midway";
 import { FloorPicker, OTHER_FLOOR_ERROR } from "./floor-picker";
+import { EMPTY_PART_WAY, PartWayPicker, todayIst, type PartWayGroup, type PartWayStep, type PartWayValue } from "./part-way-picker";
 import { LocationPin, PincodeInput, PincodeStatus, useStoreLocation } from "./store-location";
 
-export function CreateStoreForm({ owners }: { owners: { id: string; name: string; email: string }[] | null }) {
+export function CreateStoreForm({
+  owners,
+  partWay,
+}: {
+  owners: { id: string; name: string; email: string }[] | null;
+  /** The launch steps, for HQ to add a store that is already under way (null for everyone else). */
+  partWay?: { steps: PartWayStep[]; groups: PartWayGroup[] } | null;
+}) {
   const router = useRouter();
   const loc = useStoreLocation({ state: "", city: "", area: "", pincode: "", lat: null, lng: null });
   const [storeType, setStoreType] = useState("");
@@ -25,6 +34,7 @@ export function CreateStoreForm({ owners }: { owners: { id: string; name: string
   const [ownerId, setOwnerId] = useState("");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [midway, setMidway] = useState<PartWayValue>(EMPTY_PART_WAY);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -34,6 +44,20 @@ export function CreateStoreForm({ owners }: { owners: { id: string; name: string
       setErrors({ floorOther: OTHER_FLOOR_ERROR });
       toast.error(OTHER_FLOOR_ERROR);
       return;
+    }
+    const doneSteps = partWay && midway.on ? Object.entries(midway.done).map(([moduleType, completedOn]) => ({ moduleType, completedOn: completedOn || null })) : [];
+    const expectedKeyDate = partWay && midway.on ? midway.expectedKeyDate || null : null;
+    if (partWay && midway.on) {
+      const names = Object.fromEntries(partWay.steps.map((x) => [x.moduleType, x.name]));
+      const problems = doneSteps.length
+        ? midwayProblems({ done: doneSteps, expectedKeyDate }, partWay.steps, todayIst(), names)
+        : { _: "Tick the steps already done, or choose New store." };
+      if (Object.keys(problems).length) {
+        const message = problems._ ?? Object.values(problems)[0];
+        setErrors({ ...problems, _: message });
+        toast.error(message);
+        return;
+      }
     }
     setBusy(true);
     setErrors({});
@@ -54,6 +78,7 @@ export function CreateStoreForm({ owners }: { owners: { id: string; name: string
           carpetAreaSqft: s("carpetAreaSqft") ? Number(s("carpetAreaSqft")) : null,
           targetLaunchDate: s("targetLaunchDate"),
           ...(owners ? { ownerId: ownerId || undefined } : {}),
+          ...(doneSteps.length || expectedKeyDate ? { doneSteps, expectedKeyDate } : {}),
         },
       });
       toast.success(`Store created: ${res.storeCode}`);
@@ -161,7 +186,11 @@ export function CreateStoreForm({ owners }: { owners: { id: string; name: string
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="tl">Target launch date</Label>
             <Input id="tl" name="targetLaunchDate" type="date" />
-            <p className="text-xs text-muted-foreground">Optional — defaults to 13 weeks from today, then Day 0 + 38 days once the keys are received.</p>
+            <p className="text-xs text-muted-foreground">
+              {midway.on && midway.done.KEY_HANDOVER !== undefined
+                ? "Optional — defaults to Day 0 + 38 days, counted from the keys date below."
+                : "Optional — defaults to 13 weeks from today, then Day 0 + 38 days once the keys are received."}
+            </p>
           </div>
         </CardContent>
       </Card>
@@ -177,6 +206,7 @@ export function CreateStoreForm({ owners }: { owners: { id: string; name: string
             {err("lng")}
           </CardContent>
         </Card>
+        {partWay && <PartWayPicker steps={partWay.steps} groups={partWay.groups} value={midway} onChange={setMidway} errors={errors} />}
         {errors._ && <p className="text-sm text-destructive">{errors._}</p>}
         <Button type="submit" disabled={busy} className="h-11 w-full">
           {busy && <Loader2 className="size-4 animate-spin" />} Create store

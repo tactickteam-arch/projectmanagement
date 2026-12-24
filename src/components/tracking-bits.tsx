@@ -34,9 +34,18 @@ export function TatText({ tat, label, className }: { tat: Tat; label: string; cl
         tat.kind === "running" && "text-sky-800",
         tat.kind === "not_started" && "text-muted-foreground",
         tat.kind === "unknown" && "text-amber-800",
+        tat.kind === "before_tracker" && "text-muted-foreground",
         className,
       )}
-      title={tat.kind === "completed" ? `${formatDate(tat.start)} → ${formatDate(tat.end)}` : tat.kind === "running" ? `Started ${formatDate(tat.start)}` : undefined}
+      title={
+        tat.kind === "completed"
+          ? `${formatDate(tat.start)} → ${formatDate(tat.end)}`
+          : tat.kind === "running"
+            ? `Started ${formatDate(tat.start)}`
+            : tat.kind === "before_tracker"
+              ? "Done before the store was added to the tracker, so it has no TAT"
+              : undefined
+      }
     >
       {tat.kind === "completed" ? <Clock className="size-3" aria-hidden /> : tat.kind === "running" ? <Hourglass className="size-3" aria-hidden /> : null}
       {label}

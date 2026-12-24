@@ -9,7 +9,7 @@ import { MODULE_DEFINITIONS } from "../src/modules";
 const today = parseDateOnly("2026-12-14");
 const d = (s: string) => parseDateOnly(s);
 const PAID = { payment: { paidAmount: 1, paidOn: "2026-11-01", paymentMode: "NEFT", utr: "X" } };
-const work = (name: string, note = "in progress"): PendingFrom => ({ stage: "work", names: [name], ids: ["u1"], team: "Legal and Tax team", note, viaStep: null, since: null, text: name });
+const work = (name: string, note = "in progress"): PendingFrom => ({ stage: "work", names: [name], ids: ["u1"], team: "Legal and Tax team", teamKeys: ["LEGAL", "TAX"], note, viaStep: null, since: null, text: name });
 
 /** All 21 steps not started, planned far ahead (green), nothing waiting. */
 function flow(): GlanceStepInput[] {
@@ -79,7 +79,7 @@ describe("storeGlance (one look at a store)", () => {
   });
 
   it("Amber: waiting for Boss + CEO approval", () => {
-    const pf: PendingFrom = { stage: "approval", names: ["Leadership (demo)"], ids: ["u2"], team: "Boss + CEO", note: "approval", viaStep: null, since: null, text: "" };
+    const pf: PendingFrom = { stage: "approval", names: ["Leadership (demo)"], ids: ["u2"], team: "Boss + CEO", teamKeys: ["LEADERSHIP"], note: "approval", viaStep: null, since: null, text: "" };
     const s = set(flow(), "LOCATION_FILING", { status: "COMPLETED", approvalStatus: "PENDING", pendingFrom: pf });
     const g = storeGlance(store, s, today);
     assert.equal(g.state, "AMBER");
@@ -90,7 +90,7 @@ describe("storeGlance (one look at a store)", () => {
   });
 
   it("Amber: approved token advance waiting for HO's payment", () => {
-    const pf: PendingFrom = { stage: "record", names: ["HO (demo)"], ids: ["u3"], team: "HO", note: "Token advance payment", viaStep: null, since: null, text: "" };
+    const pf: PendingFrom = { stage: "record", names: ["HO (demo)"], ids: ["u3"], team: "HO", teamKeys: ["HO"], note: "Token advance payment", viaStep: null, since: null, text: "" };
     let s = done(flow(), "LOCATION_FILING", "LANDLORD_CHECK");
     s = set(s, "TOKEN_ADVANCE", { status: "COMPLETED", approvalStatus: "APPROVED", details: {}, pendingFrom: pf });
     const g = storeGlance(store, s, today);
@@ -108,7 +108,7 @@ describe("storeGlance (one look at a store)", () => {
   });
 
   it("Green: the first open step that can be worked on now; nobody assigned is said so", () => {
-    const unassigned: PendingFrom = { stage: "work", names: [], ids: [], team: "State Admin, ASM", note: "not assigned yet", viaStep: null, since: null, text: "" };
+    const unassigned: PendingFrom = { stage: "work", names: [], ids: [], team: "State Admin, ASM", teamKeys: ["STATE_ADMIN", "ASM"], note: "not assigned yet", viaStep: null, since: null, text: "" };
     let s = done(flow(), "LOCATION_FILING");
     s = set(s, "LANDLORD_CHECK", { pendingFrom: unassigned });
     s = s.map((x) => (["LOCATION_FILING", "LANDLORD_CHECK", "INTERIORS_QUOTE"].includes(x.moduleType) ? x : { ...x, waiting: true }));

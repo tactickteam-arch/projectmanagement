@@ -1,5 +1,7 @@
-import { ChevronRight } from "lucide-react";
+import { AlertTriangle, Check, ChevronRight, CircleDashed, Hourglass, UserX } from "lucide-react";
 import Link from "next/link";
+import { daysBetween, parseDateOnly, todayInIndia } from "@/lib/dates";
+import type { DeptStepState, DeptView } from "@/lib/department";
 import { formatDate } from "@/lib/format";
 import { GLANCE_LABELS, type GlanceDot, type GlanceState, type StoreGlance } from "@/lib/glance";
 import type { StoreSummary } from "@/lib/queries";
@@ -69,30 +71,125 @@ export function StepDots({ dots, state, size = "sm", className }: { dots: Glance
   );
 }
 
-/** Who the current step is waiting on, and what for. */
-function WaitingOn({ g }: { g: StoreGlance }) {
-  if (!g.waitingOn) return <span className="text-muted-foreground">—</span>;
+const AVATAR = ["bg-indigo-100 text-indigo-700", "bg-sky-100 text-sky-700", "bg-teal-100 text-teal-700", "bg-violet-100 text-violet-700", "bg-rose-100 text-rose-700", "bg-lime-100 text-lime-800", "bg-orange-100 text-orange-700", "bg-fuchsia-100 text-fuchsia-700"];
+
+/** Initials in a coloured circle; the same name always gets the same colour. */
+export function Initials({ name, className }: { name: string; className?: string }) {
+  const clean = name.replace(/\(.*?\)/g, "").replace(/[^\p{L}\s]/gu, " ").trim();
+  const parts = clean.split(/\s+/).filter(Boolean);
+  const text = ((parts[0]?.[0] ?? "?") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+  let h = 0;
+  for (const ch of clean) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return (
-    <span className="min-w-0">
-      <span className={cn("font-medium", g.waitingOn === "Not assigned" && "text-amber-800")}>{g.waitingOn}</span>
-      {g.waitingNote && <span className="block truncate text-xs text-muted-foreground">{g.waitingNote}</span>}
+    <span className={cn("grid size-7 shrink-0 place-items-center rounded-full text-[11px] font-semibold", AVATAR[h % AVATAR.length], className)} aria-hidden>
+      {text}
     </span>
   );
 }
 
-function Launch({ g }: { g: StoreGlance }) {
-  return <span className={cn(g.launched && "font-medium text-emerald-700")}>{g.launchDate ? formatDate(g.launchDate) : "—"}</span>;
+/** Who the current step is waiting on, and what for. */
+function WaitingOn({ g }: { g: StoreGlance }) {
+  if (!g.waitingOn) return <span className="text-muted-foreground">—</span>;
+  const nobody = g.waitingOn === "Not assigned";
+  return (
+    <span className="flex min-w-0 items-center gap-2">
+      {nobody ? (
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-700" aria-hidden>
+          <UserX className="size-3.5" />
+        </span>
+      ) : (
+        <Initials name={g.waitingOn} />
+      )}
+      <span className="min-w-0">
+        <span className={cn("block truncate font-medium", nobody && "text-amber-800")}>{g.waitingOn}</span>
+        {g.waitingNote && <span className="block truncate text-xs text-muted-foreground">{g.waitingNote}</span>}
+      </span>
+    </span>
+  );
+}
+
+function Launch({ g, today }: { g: StoreGlance; today: Date }) {
+  if (!g.launchDate) return <span className="text-muted-foreground">—</span>;
+  const n = daysBetween(today, parseDateOnly(g.launchDate));
+  return (
+    <span className="xl:block">
+      <span className={cn("xl:block", g.launched && "font-medium text-emerald-700")}>{formatDate(g.launchDate)}</span>
+      {!g.launched && g.state !== "DROPPED" && (
+        <span className={cn("text-xs xl:block", n < 0 ? "text-red-700" : "text-muted-foreground")}>
+          <span className="xl:hidden" aria-hidden>
+            {" · "}
+          </span>
+          {n < 0 ? `target passed ${-n}d ago` : n === 0 ? "today" : `in ${n} day${n === 1 ? "" : "s"}`}
+        </span>
+      )}
+    </span>
+  );
+}
+
+const DEPT_STATE: Record<DeptStepState, { chip: string; seg: string; Icon: typeof Check; word: string }> = {
+  done: { chip: "bg-emerald-50 text-emerald-800 ring-emerald-200", seg: "bg-emerald-500", Icon: Check, word: "done" },
+  late: { chip: "bg-red-50 text-red-800 ring-red-200", seg: "bg-red-500", Icon: AlertTriangle, word: "late" },
+  now: { chip: "bg-sky-50 text-sky-800 ring-sky-200", seg: "bg-sky-500", Icon: Hourglass, word: "with them now" },
+  waiting: { chip: "bg-muted text-muted-foreground ring-border", seg: "bg-slate-300", Icon: CircleDashed, word: "not reached yet" },
+};
+
+/** "Q Interiors vendor quotation" → "Interiors vendor quotation" (step codes have no spaces). */
+const withoutCode = (step: string | null) => (step ? step.slice(step.indexOf(" ") + 1) : "an earlier step");
+
+/**
+ * Under a board row when a department is picked: a small bar with one block per step of the
+ * department (green done, red late, blue with them now, grey not reached), then the late steps and
+ * the steps with them now, each linked to the step.
+ */
+function DeptStrip({ storeId, view, edge }: { storeId: string; view: DeptView; edge: string }) {
+  const shown = view.steps.filter((s) => s.state === "late" || s.state === "now");
+  const notReached = view.steps.filter((s) => s.state === "waiting").length;
+  return (
+    <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-1.5 border-l-4 bg-violet-50/50 px-4 py-2 text-xs", edge)}>
+      <span className="mr-1 inline-flex items-center gap-2 font-medium text-violet-900">
+        {view.label}
+        <span className="flex gap-0.5" role="img" aria-label={`${view.done} of ${view.total} of its steps done`}>
+          {view.steps.map((s) => (
+            <span key={s.moduleType} className={cn("h-2 w-3 rounded-[3px]", DEPT_STATE[s.state].seg)} title={`${s.code} ${s.name}: ${DEPT_STATE[s.state].word}`} />
+          ))}
+        </span>
+        <span className="font-normal text-muted-foreground tabular-nums">
+          {view.done}/{view.total} done
+        </span>
+      </span>
+      {shown.map((s) => {
+        const c = DEPT_STATE[s.state];
+        const why = s.state === "late" ? (s.pendingStage === "earlier" ? `late ${s.daysLate}d, held up by ${withoutCode(s.viaStep)}` : `late ${s.daysLate}d`) : c.word;
+        return (
+          <Link
+            key={s.moduleType}
+            href={`/stores/${storeId}/modules/${s.moduleType}`}
+            className={cn("inline-flex max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 ring-1 ring-inset hover:underline", c.chip)}
+            title={`${s.code} ${s.name}: ${why}`}
+          >
+            <c.Icon className="size-3 shrink-0" aria-hidden />
+            <span className="truncate">
+              {s.name} <span className="font-medium">· {why}</span>
+            </span>
+          </Link>
+        );
+      })}
+      {!shown.length && <span className="text-muted-foreground">{view.done === view.total ? "All of its steps are done." : "Nothing late or waiting on them."}</span>}
+      {shown.length > 0 && notReached > 0 && <span className="text-muted-foreground">+{notReached} not reached yet</span>}
+    </div>
+  );
 }
 
 /**
  * HQ home: one row per store — the steps as dots, the step it is on now, who it waits on, the
  * launch date and one status. A card on phones, one line per store on wide screens. Tap a row to
- * open the store.
+ * open the store. With a department picked, each row also lists that department's steps.
  */
-export function StoreBoard({ stores }: { stores: StoreSummary[] }) {
+export function StoreBoard({ stores, dept, bare }: { stores: StoreSummary[]; dept?: Map<string, DeptView> | null; bare?: boolean }) {
+  const today = todayInIndia();
   return (
-    <div className="overflow-hidden rounded-lg border bg-card shadow-xs">
-      <div className="board-row board-head hidden border-b bg-muted/50 px-4 py-2.5 text-xs font-medium text-muted-foreground xl:grid" aria-hidden>
+    <div className={cn("overflow-hidden bg-card", !bare && "rounded-lg border shadow-xs")}>
+      <div className="board-row board-head hidden border-b bg-muted/40 px-4 py-2.5 text-xs font-medium tracking-wide text-muted-foreground uppercase xl:grid" aria-hidden>
         <span data-a="store">Store</span>
         <span data-a="dots">Launch steps · step now</span>
         <span data-a="wait">Waiting on</span>
@@ -102,6 +199,7 @@ export function StoreBoard({ stores }: { stores: StoreSummary[] }) {
       <ul className="divide-y">
         {stores.map((s) => {
           const g = s.glance;
+          const dv = dept?.get(s.id) ?? null;
           return (
             <li key={s.id}>
               <Link
@@ -109,6 +207,7 @@ export function StoreBoard({ stores }: { stores: StoreSummary[] }) {
                 className={cn(
                   "board-row border-l-4 px-4 py-3 text-sm transition-colors hover:bg-muted/40 focus-visible:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                   STATE_STYLE[g.state].edge,
+                  dv && "hover:bg-violet-50/60",
                 )}
               >
                 <span data-a="store" className="flex min-w-0 items-start justify-between gap-2">
@@ -130,20 +229,20 @@ export function StoreBoard({ stores }: { stores: StoreSummary[] }) {
                   <span className="text-xs text-muted-foreground xl:sr-only">Step now: </span>
                   {g.current ? (
                     <span className="font-medium">
-                      <span className="mr-1 text-xs text-muted-foreground">{g.current.code}</span>
+                      <span className="mr-1 font-mono text-xs text-muted-foreground">{g.current.code}</span>
                       {g.current.name}
                     </span>
                   ) : (
                     <span className="font-medium">{g.launched ? "Launched" : "—"}</span>
                   )}
                 </span>
-                <span data-a="wait" className="flex min-w-0 items-baseline gap-1">
+                <span data-a="wait" className="flex min-w-0 items-center gap-1">
                   <span className="shrink-0 text-xs text-muted-foreground xl:sr-only">Waiting on: </span>
                   <WaitingOn g={g} />
                 </span>
                 <span data-a="launch" className="whitespace-nowrap">
                   <span className="text-xs text-muted-foreground xl:sr-only">{g.launched ? "Launched: " : "Launch: "}</span>
-                  <Launch g={g} />
+                  <Launch g={g} today={today} />
                 </span>
                 <span data-a="status" className="flex min-w-0 flex-col items-start gap-0.5 md:items-end xl:items-start">
                   <span className="sr-only">Status: </span>
@@ -151,6 +250,7 @@ export function StoreBoard({ stores }: { stores: StoreSummary[] }) {
                   {g.otherLate > 0 && <span className="text-[11px] text-red-700">+{g.otherLate} more late or blocked</span>}
                 </span>
               </Link>
+              {dv && <DeptStrip storeId={s.id} view={dv} edge={STATE_STYLE[g.state].edge} />}
             </li>
           );
         })}
@@ -159,51 +259,23 @@ export function StoreBoard({ stores }: { stores: StoreSummary[] }) {
   );
 }
 
-/** Board filter chips: URL value, state, and what the state means in words. */
-export const BOARD_FILTERS: { key: string; state: GlanceState; words: string | null }[] = [
-  { key: "red", state: "RED", words: "late or blocked" },
-  { key: "amber", state: "AMBER", words: "due soon or waiting" },
-  { key: "green", state: "GREEN", words: "on track" },
-  { key: "done", state: "DONE", words: "launched" },
-  { key: "hold", state: "ON_HOLD", words: null },
-  { key: "dropped", state: "DROPPED", words: null },
-];
-
-/** Count of stores per state; each chip filters the board (tap it again to show every store). */
-export function BoardSummary({ stores, active, hrefFor }: { stores: StoreSummary[]; active: string | null; hrefFor: (key: string | null) => string }) {
+/** Key to the board: what the dots and colours mean. */
+export function BoardLegend() {
+  const dot = (cls: string) => <span className={cn("inline-block size-2 rounded-full", cls)} aria-hidden />;
   return (
-    <ul className="flex flex-wrap gap-2" aria-label="Stores by status">
-      {BOARD_FILTERS.map((f) => {
-        const n = stores.filter((s) => s.glance.state === f.state).length;
-        if (n === 0 && !f.words) return null;
-        const on = active === f.key;
-        return (
-          <li key={f.key}>
-            <Link
-              href={hrefFor(on ? null : f.key)}
-              aria-current={on ? "true" : undefined}
-              className={cn(
-                "inline-flex min-h-9 items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-sm shadow-xs transition-colors hover:bg-muted/50",
-                on && "border-foreground/60 ring-2 ring-foreground/20",
-                n === 0 && "text-muted-foreground",
-              )}
-            >
-              <span className={cn("size-2.5 rounded-full", STATE_STYLE[f.state].dot)} aria-hidden />
-              <span className="font-semibold tabular-nums">{n}</span>
-              <span>
-                <span className="font-medium">{GLANCE_LABELS[f.state]}</span>
-                {f.words && <span className="text-muted-foreground"> · {f.words}</span>}
-              </span>
-            </Link>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-muted-foreground">
+      <span className="inline-flex items-center gap-1.5">{dot("bg-slate-600")} done</span>
+      <span className="inline-flex items-center gap-1.5">{dot("border border-slate-400 bg-card")} to do</span>
+      <span className="inline-flex items-center gap-1.5">{dot("bg-status-progress ring-2 ring-foreground/70 ring-offset-1")} the step it is on now</span>
+      <span className="inline-flex items-center gap-1.5">{dot("bg-status-blocked")} Red: a step is late or blocked</span>
+      <span className="inline-flex items-center gap-1.5">{dot("bg-status-progress")} Amber: due within 3 days, late to start, or waiting for an approval or payment</span>
+      <span className="inline-flex items-center gap-1.5">{dot("bg-status-completed")} Green: on track</span>
+    </div>
   );
 }
 
 /** Top of the store page: where the store is, what is next and who it is waiting on. */
-export function StoreNow({ storeId, g }: { storeId: string; g: StoreGlance }) {
+export function StoreNow({ storeId, g, action }: { storeId: string; g: StoreGlance; action?: React.ReactNode }) {
   const stepLink = (st: { moduleType: string; code: string; name: string }) => (
     <Link href={`/stores/${storeId}/modules/${st.moduleType}`} className="font-medium hover:underline">
       <span className="mr-1 font-mono text-xs text-muted-foreground">{st.code}</span>
@@ -217,8 +289,11 @@ export function StoreNow({ storeId, g }: { storeId: string; g: StoreGlance }) {
           Where it is now <GlancePill state={g.state} text={g.stateText} className="text-sm" />
           {g.otherLate > 0 && <span className="text-xs font-normal text-red-700">+{g.otherLate} more late or blocked</span>}
         </h2>
-        <span className="text-sm tabular-nums text-muted-foreground">
-          {g.doneCount} of {g.total} steps done
+        <span className="flex items-center gap-3">
+          <span className="text-sm tabular-nums text-muted-foreground">
+            {g.doneCount} of {g.total} steps done
+          </span>
+          {action}
         </span>
       </div>
       <StepDots dots={g.dots} state={g.state} size="md" className="mt-3 flex-wrap" />

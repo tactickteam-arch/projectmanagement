@@ -5,6 +5,7 @@ import { can } from "@/lib/auth/permissions";
 import { formatDate, formatDateTime } from "@/lib/format";
 import type { ModuleView, StoreDetail } from "@/lib/queries";
 import { shiftDate } from "@/lib/sop-rules";
+import { isBeforeTracker } from "@/lib/tat";
 import { teamLabel, teamsLabel } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 import type { DoneBy } from "@/modules/types";
@@ -292,8 +293,14 @@ export function ApprovalBox({ m, canApprove }: { m: ModuleView; canApprove: bool
       <p className="mt-1.5 text-xs font-medium">
         {m.status === "COMPLETED" && m.approvalStatus === "APPROVED" ? (
           <>
-            ✓ Approved{m.approvedBy ? ` by ${m.approvedBy}` : ""}
-            {m.approvedAt ? `, ${formatDateTime(m.approvedAt)}` : ""}
+            {isBeforeTracker(m.details) && !m.approvedBy ? (
+              "✓ Done before the store was added to the tracker"
+            ) : (
+              <>
+                ✓ Approved{m.approvedBy ? ` by ${m.approvedBy}` : ""}
+                {m.approvedAt ? `, ${formatDateTime(m.approvedAt)}` : ""}
+              </>
+            )}
             {gatesOpen && <span className="mt-1 block text-sky-800">Next: {m.afterActions.find((a) => a.key === m.pendingGates[0])?.pendingText}</span>}
           </>
         ) : pendingApproval(m) ? (

@@ -6,6 +6,7 @@ import { formatDate } from "@/lib/format";
 import { stateName } from "@/lib/india-states";
 import { activityReport, parseActivityFilters } from "@/lib/queries";
 import { OVERALL_STATUS_LABELS } from "@/lib/status";
+import { TEAMS } from "@/lib/teams";
 
 const VIEW_TITLES = {
   pending: { title: "pending steps", file: "pending" },
@@ -17,7 +18,7 @@ const VIEW_TITLES = {
 /**
  * GET /api/reports/activities — every step with its responsible person, pending from, start / due /
  * completion dates, status and TAT, plus per-person performance; ?format=xlsx or ?format=pdf to download.
- * Filters: storeId, person (user id or "none"), state, view (all|pending|overdue|completed|notstarted).
+ * Filters: storeId, person (user id or "none"), state, view (all|pending|overdue|completed|notstarted), dept (team key).
  */
 export async function GET(request: Request) {
   return handle(async () => {
@@ -31,8 +32,10 @@ export async function GET(request: Request) {
     const one = filters.storeId ? report.stores.find((s) => s.id === filters.storeId) : null;
     // The view picked on the page is named in the title and the file name, e.g. "Activity report — pending steps".
     const view = filters.view && filters.view !== "all" ? VIEW_TITLES[filters.view] : null;
-    const baseName = [one ? `activity-report-${one.storeCode}` : "activity-report", view?.file].filter(Boolean).join("-");
-    const title = [one ? `Activity report — ${one.storeCode} ${one.name}` : "Activity report", view?.title].filter(Boolean).join(one ? " · " : " — ");
+    // A department picked on the page is named too: "Activity report — Interiors — pending steps".
+    const dept = filters.dept ? TEAMS[filters.dept as keyof typeof TEAMS] : null;
+    const baseName = [one ? `activity-report-${one.storeCode}` : "activity-report", filters.dept?.toLowerCase().replace(/_/g, "-"), view?.file].filter(Boolean).join("-");
+    const title = [one ? `Activity report — ${one.storeCode} ${one.name}` : "Activity report", dept, view?.title].filter(Boolean).join(one ? " · " : " — ");
     // A one-store report does not repeat the store on every PDF row (Excel keeps it, for filtering).
     const storeCols = one ? false : undefined;
     return reportResponse(format, baseName, title, [

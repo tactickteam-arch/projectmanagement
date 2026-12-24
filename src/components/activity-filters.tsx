@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { DEPARTMENT_OPTIONS } from "@/lib/department";
 import { INDIA_STATES } from "@/lib/india-states";
 import { ALL, FilterSelect } from "./dashboard-filters";
 
@@ -19,7 +20,7 @@ export function ActivityFilters({ people, stores, states }: { people: { id: stri
     router.push(`${pathname}?${next.toString()}`, { scroll: false });
   }
 
-  const active = ["storeId", "person", "state", "view"].some((k) => params.get(k));
+  const active = ["storeId", "person", "state", "view", "dept"].some((k) => params.get(k));
   return (
     <div className="flex flex-wrap items-center gap-2">
       <FilterSelect
@@ -34,6 +35,7 @@ export function ActivityFilters({ people, stores, states }: { people: { id: stri
           { value: "notstarted", label: "Not started" },
         ]}
       />
+      <FilterSelect label="Department" allLabel="All departments" value={params.get("dept")} onChange={(v) => set("dept", v)} options={DEPARTMENT_OPTIONS} highlight />
       <FilterSelect
         label="Person"
         allLabel="Everyone"

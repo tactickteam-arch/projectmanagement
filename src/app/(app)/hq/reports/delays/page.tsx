@@ -8,13 +8,17 @@ import { Card } from "@/components/ui/card";
 import { requirePageUser } from "@/lib/auth/dal";
 import { formatDate } from "@/lib/format";
 import { delaysReport } from "@/lib/queries";
-import { teamsLabel } from "@/lib/teams";
+import { DeptFilter } from "@/components/dept-filter";
+import { isDepartment } from "@/lib/department";
+import { TEAMS, teamsLabel } from "@/lib/teams";
 
 export const metadata = { title: "Delays report" };
 
-export default async function DelaysPage() {
+export default async function DelaysPage({ searchParams }: PageProps<"/hq/reports/delays">) {
   const user = await requirePageUser(["SUPER_ADMIN", "REGIONAL_MANAGER", "TEAM_MEMBER"]);
-  const rows = await delaysReport(user);
+  const sp = await searchParams;
+  const dept = typeof sp.dept === "string" && isDepartment(sp.dept) ? sp.dept : null;
+  const rows = await delaysReport(user, dept);
   return (
     <>
       <PageHeader
@@ -22,11 +26,14 @@ export default async function DelaysPage() {
         title="Delays report"
         description="Overdue SOP steps — planned end date has passed and the step is not Completed — sorted by days overdue, with the person responsible and who the step is pending from. The owning team and the responsible person get a delay alert every day."
         actions={
-          <ExportButtons href="/api/reports/delays" />
+          <ExportButtons href={`/api/reports/delays${dept ? `?dept=${dept}` : ""}`} />
         }
       />
+      <div className="mb-4">
+        <DeptFilter />
+      </div>
       {rows.length === 0 ? (
-        <EmptyState icon={<CheckCircle2 className="size-8" />} title="No overdue steps" />
+        <EmptyState icon={<CheckCircle2 className="size-8" />} title={dept ? `No overdue steps for ${TEAMS[dept as keyof typeof TEAMS]}` : "No overdue steps"} />
       ) : (
         <Card className="overflow-hidden py-0">
           <div className="overflow-x-auto">

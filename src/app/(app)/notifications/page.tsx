@@ -1,6 +1,7 @@
 import { NotificationList } from "@/components/notification-list";
 import { PageHeader } from "@/components/page-header";
 import { requirePageUser } from "@/lib/auth/dal";
+import { notificationHref } from "@/lib/queries";
 import { listNotifications } from "@/lib/services/notifications";
 
 export const metadata = { title: "Notifications" };
@@ -18,13 +19,7 @@ export default async function NotificationsPage() {
           message: n.message,
           isRead: n.isRead,
           createdAt: n.createdAt.toISOString(),
-          href: n.storeId
-            ? n.storeModule
-              ? `/stores/${n.storeId}/modules/${n.storeModule.moduleType}`
-              : `/stores/${n.storeId}`
-            : n.type === "overdue_summary"
-              ? "/hq/reports/delays"
-              : null,
+          href: notificationHref(n),
         }))}
       />
     </>

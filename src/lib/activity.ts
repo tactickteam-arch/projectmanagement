@@ -56,6 +56,7 @@ function normalise(v: unknown): Prisma.InputJsonValue | null {
 
 export const ACTION_LABELS: Record<string, string> = {
   "store.created": "Created the store",
+  "module.done_before_tracker": "Done before the store was added to the tracker",
   "store.updated": "Updated store details",
   "store.status_override": "Changed overall status",
   "store.status_auto": "Overall status updated",
@@ -68,6 +69,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "module.rejected": "Sent step back",
   "module.after_approval": "Recorded after approval",
   "module.assigned": "Changed responsible person",
+  "module.reminder_sent": "Sent a reminder",
   "store.expected_keys": "Changed the expected key date",
   "snag.raised": "Logged a snag",
   "snag.fixed": "Marked a snag fixed",

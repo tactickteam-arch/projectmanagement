@@ -80,6 +80,7 @@ export function AfterApprovalForm({ moduleId, action, approved }: { moduleId: st
             <p className="text-xs text-muted-foreground">
               Recorded by {action.record?.recordedBy ?? "—"}
               {action.record?.recordedAt ? `, ${formatDateTime(action.record.recordedAt)}` : ""}
+              {action.record?.beforeTracker ? " · done before the store was added to the tracker; the missing details can be added with Correct" : ""}
             </p>
             {action.canRecord && (
               <Button size="sm" variant="outline" className="bg-card" onClick={() => setEditing(true)}>

@@ -5,16 +5,19 @@ import { exportFormat, reportResponse } from "@/lib/pdf";
 import { stateName } from "@/lib/india-states";
 import { delaysReport } from "@/lib/queries";
 import { MODULE_STATUS_LABELS } from "@/lib/status";
-import { teamsLabel } from "@/lib/teams";
+import { isDepartment } from "@/lib/department";
+import { TEAMS, teamsLabel } from "@/lib/teams";
 
-/** GET /api/reports/delays — overdue modules sorted by days overdue; ?format=xlsx or ?format=pdf. */
+/** GET /api/reports/delays — overdue modules sorted by days overdue; ?dept= one department; ?format=xlsx or ?format=pdf. */
 export async function GET(request: Request) {
   return handle(async () => {
     const user = await requireApiUser(["SUPER_ADMIN", "REGIONAL_MANAGER", "TEAM_MEMBER"]);
-    const rows = await delaysReport(user);
-    const format = exportFormat(new URL(request.url).searchParams.get("format"));
+    const sp = new URL(request.url).searchParams;
+    const dept = isDepartment(sp.get("dept")) ? (sp.get("dept") as keyof typeof TEAMS) : null;
+    const rows = await delaysReport(user, dept);
+    const format = exportFormat(sp.get("format"));
     if (format) {
-      return reportResponse(format, "delays-report", "Delays report — overdue steps", [
+      return reportResponse(format, dept ? `delays-report-${dept.toLowerCase().replace(/_/g, "-")}` : "delays-report", `Delays report — overdue steps${dept ? ` — ${TEAMS[dept]}` : ""}`, [
         {
           name: "Overdue steps",
           columns: [

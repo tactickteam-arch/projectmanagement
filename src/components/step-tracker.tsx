@@ -17,6 +17,8 @@ export function StepTracker({ store }: { store: StoreDetail }) {
   const rows = store.modules.filter((m) => m.tracking);
   const unassigned = rows.filter((m) => !m.done && !m.assignee).length;
   const done = rows.filter((m) => m.tracking?.tat.kind === "completed");
+  // Steps done before the store was added part-way count as completed, without a TAT.
+  const before = rows.filter((m) => m.tracking?.tat.kind === "before_tracker").length;
   const avg = done.length ? Math.round((done.reduce((t, m) => t + (m.tracking?.tatDays ?? 0), 0) / done.length) * 10) / 10 : null;
   const late = done.filter((m) => (m.tracking?.daysLate ?? 0) > 0).length;
 
@@ -24,7 +26,8 @@ export function StepTracker({ store }: { store: StoreDetail }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
-          {done.length} of {rows.length} steps completed
+          {done.length + before} of {rows.length} steps completed
+          {before > 0 && ` (${before} before the store joined the tracker)`}
           {avg !== null && ` · average TAT ${avg} day${avg === 1 ? "" : "s"}`}
           {done.length > 0 && ` · ${late} completed after the due date`}
           {unassigned > 0 && (

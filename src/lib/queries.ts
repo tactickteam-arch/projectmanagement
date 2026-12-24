@@ -2,7 +2,8 @@ import "server-only";
 import type { ModuleStatus, OverallStatus, Prisma } from "@/generated/prisma/client";
 import { canViewStore, storeScope, type AccessSubject } from "@/lib/auth/access";
 import { can } from "@/lib/auth/permissions";
-import { HIDDEN_VALUE } from "@/lib/teams";
+import { departmentsOf, HIDDEN_VALUE } from "@/lib/teams";
+import { isDepartment, type BoardStep } from "@/lib/department";
 import { daysBetween, formatDateOnly, todayInIndia } from "@/lib/dates";
 import { prisma } from "@/lib/db";
 import { notFound as nextNotFound } from "next/navigation";
@@ -17,7 +18,7 @@ import { stepGlance, storeGlance, type StoreGlance } from "@/lib/glance";
 import type { Person } from "@/lib/responsibility";
 import { acRequirement, requiredLoadKw } from "@/lib/sop-rules";
 import { computeProgressPercent, countDone, daysOverdue, flowModules, isDone, isOverdue, pendingGates, TOTAL_STEPS } from "@/lib/status";
-import { stepTat, tatLabel, tokenAdvanceDoneOn } from "@/lib/tat";
+import { isBeforeTracker, stepTat, tatLabel, tokenAdvanceDoneOn } from "@/lib/tat";
 import { getModuleDefinition, MODULE_TYPES, moduleOrder, STAGE_COLUMNS } from "@/modules";
 import type { AfterAction, DoneBy, FieldDef, StepGroup, StoreSource } from "@/modules/types";
 
@@ -114,6 +115,8 @@ export interface StoreSummary {
   stages: StageCell[];
   /** Where the store is at one look: steps as dots, the current step, who it waits on, Red / Amber / Green / Done. */
   glance: StoreGlance;
+  /** Every step with its departments and who it is pending with (department filter, delays by department). */
+  steps: BoardStep[];
 }
 
 /** At-a-glance state of one store from its step rows (same rules as the weekly RAG and Pending From). */
@@ -174,6 +177,22 @@ function summarise(s: StoreRow, today: Date, ctx: { templates: TemplateRef[]; pe
   const launched = s.actualLaunchDate !== null;
   const tracked = new Map(trackSteps(s, ctx.templates, ctx.people, today).map((t) => [t.moduleType, t]));
   const names = Object.fromEntries(ctx.templates.map((t) => [t.moduleType, t.displayName]));
+  const steps: BoardStep[] = [...tracked.values()].map((t) => {
+    return {
+      moduleType: t.moduleType,
+      code: t.code,
+      name: t.displayName,
+      teams: t.departments,
+      done: t.done,
+      status: t.status,
+      overdue: t.overdue,
+      daysLate: t.overdue ? (t.daysLate ?? 0) : 0,
+      plannedEnd: t.plannedEnd,
+      pendingStage: t.pendingFrom?.stage ?? null,
+      pendingTeams: t.pendingFrom ? departmentsOf(t.pendingFrom.teamKeys).filter((k) => k !== "STORE_OWNER") : [],
+      viaStep: t.pendingFrom?.viaStep ?? null,
+    };
+  });
   return {
     id: s.id,
     storeCode: s.storeCode,
@@ -204,6 +223,7 @@ function summarise(s: StoreRow, today: Date, ctx: { templates: TemplateRef[]; pe
     cells,
     stages,
     glance: glanceOf(s, flow, (t) => tracked.get(t)?.pendingFrom ?? null, names, today),
+    steps,
   };
 }
 
@@ -609,7 +629,7 @@ export async function myTasks(user: AccessSubject) {
           waitingFor,
           responsible: m.assignee,
           assignedToMe: m.assignee?.id === user.id,
-          tatLabel: tatLabel(stepTat({ moduleType: m.moduleType, status: m.status, actualStart: iso(m.actualStart), actualEnd: iso(m.actualEnd), completedAt: m.completedAt?.toISOString() ?? null }, tokenOn, todayStr).tat),
+          tatLabel: tatLabel(stepTat({ moduleType: m.moduleType, status: m.status, actualStart: iso(m.actualStart), actualEnd: iso(m.actualEnd), completedAt: m.completedAt?.toISOString() ?? null, beforeTracker: isBeforeTracker(m.details) }, tokenOn, todayStr).tat),
           store: storeOf(s),
         };
       });
@@ -632,6 +652,69 @@ export async function myTasks(user: AccessSubject) {
   };
 }
 
+export interface MyAlerts {
+  /** Late steps with the user: theirs, or their team's with nobody responsible yet. Steps still
+   * waiting for an earlier step are left out (the delay is not theirs). Worst first, at most 5. */
+  late: { storeId: string; storeName: string; moduleType: string; code: string; name: string; daysLate: number }[];
+  lateCount: number;
+  /** Unread alerts, newest first, at most 5. */
+  unread: { id: string; message: string; createdAt: string; href: string }[];
+  unreadCount: number;
+}
+
+/** Alert link: the step, else the store, else the delays report or the alerts page. */
+export function notificationHref(n: { type: string; storeId: string | null; storeModule: { moduleType: string } | null }): string | null {
+  if (n.storeId) return n.storeModule ? `/stores/${n.storeId}/modules/${n.storeModule.moduleType}` : `/stores/${n.storeId}`;
+  return n.type === "overdue_summary" ? "/hq/reports/delays" : null;
+}
+
+/** What needs the user now: the red bar at the top of every page and the pop-up after sign-in. */
+export async function myAlerts(user: AccessSubject & { id: string }): Promise<MyAlerts> {
+  const today = todayInIndia();
+  const teams = user.teams ?? [];
+  const templates = await prisma.moduleTemplate.findMany({ select: { moduleType: true, displayName: true, editTeams: true } });
+  const teamTypes = templates.filter((t) => MODULE_TYPES.includes(t.moduleType) && t.editTeams.some((x) => teams.includes(x))).map((t) => t.moduleType);
+  const [rows, unread, unreadCount] = await Promise.all([
+    prisma.storeModule.findMany({
+      where: {
+        moduleType: { in: [...MODULE_TYPES] },
+        plannedEnd: { lt: today },
+        status: { not: "COMPLETED" },
+        store: { AND: [storeScope(user), { OR: [{ overallStatus: null }, { overallStatus: { notIn: ["LAUNCHED", "DROPPED", "ON_HOLD"] } }] }] },
+        OR: [{ assigneeId: user.id }, { assigneeId: null, moduleType: { in: teamTypes } }],
+      },
+      orderBy: { plannedEnd: "asc" },
+      take: 60,
+      select: { moduleType: true, status: true, plannedEnd: true, store: { select: { id: true, name: true, modules: { select: { moduleType: true, status: true, approvalStatus: true, details: true } } } } },
+    }),
+    prisma.notification.findMany({
+      where: { userId: user.id, isRead: false },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      select: { id: true, type: true, message: true, createdAt: true, storeId: true, storeModule: { select: { moduleType: true } } },
+    }),
+    prisma.notification.count({ where: { userId: user.id, isRead: false } }),
+  ]);
+  const names = Object.fromEntries(templates.map((t) => [t.moduleType, t.displayName]));
+  const late = rows
+    .filter((r) => missingPrerequisites(r.moduleType, r.store.modules).length === 0)
+    .map((r) => ({
+      storeId: r.store.id,
+      storeName: r.store.name,
+      moduleType: r.moduleType,
+      code: getModuleDefinition(r.moduleType)?.code ?? "",
+      name: names[r.moduleType] ?? r.moduleType,
+      daysLate: daysOverdue(r.plannedEnd, r.status, today),
+    }))
+    .sort((a, b) => b.daysLate - a.daysLate);
+  return {
+    late: late.slice(0, 5),
+    lateCount: late.length,
+    unread: unread.map((n) => ({ id: n.id, message: n.message, createdAt: n.createdAt.toISOString(), href: notificationHref(n) ?? "/notifications" })),
+    unreadCount,
+  };
+}
+
 /** For the menu: open steps the user is responsible for (so "My tasks" shows even without a team). */
 export async function assignedOpenCount(user: AccessSubject): Promise<number> {
   if (user.role === "STORE_OWNER") return 0;
@@ -642,7 +725,7 @@ export async function assignedOpenCount(user: AccessSubject): Promise<number> {
 
 /** Delays report: overdue steps sorted by days overdue. Steps still waiting on an earlier step are
  * marked so (the delay sits with the earlier step). */
-export async function delaysReport(user: AccessSubject) {
+export async function delaysReport(user: AccessSubject, dept?: string | null) {
   const today = todayInIndia();
   const stores = await prisma.store.findMany({
     where: { AND: [storeScope(user), { OR: [{ overallStatus: null }, { overallStatus: { notIn: ["LAUNCHED", "DROPPED"] } }] }], modules: { some: { status: { not: "COMPLETED" }, plannedEnd: { lt: today } } } },
@@ -654,7 +737,7 @@ export async function delaysReport(user: AccessSubject) {
     .flatMap((s) => {
       const tracked = new Map(trackSteps(s, templates, people, today).map((t) => [t.id, t]));
       return s.modules
-        .filter((m) => MODULE_TYPES.includes(m.moduleType) && isOverdue(m.plannedEnd, m.status, today))
+        .filter((m) => MODULE_TYPES.includes(m.moduleType) && isOverdue(m.plannedEnd, m.status, today) && (!isDepartment(dept) || !!tracked.get(m.id)?.departments.includes(dept)))
         .map((m) => ({
           id: m.id,
           moduleType: m.moduleType,
@@ -737,6 +820,8 @@ export interface ActivityFilters {
   state?: string;
   /** pending: open steps that can be worked on or approved now; overdue: open and past the due date. */
   view?: "all" | "pending" | "overdue" | "completed" | "notstarted";
+  /** A department (team key): only the steps it fills in, approves or records after approval. */
+  dept?: string;
 }
 
 const ACTIVITY_VIEWS = ["all", "pending", "overdue", "completed", "notstarted"] as const;
@@ -754,6 +839,7 @@ export function parseActivityFilters(get: (key: string) => string | null | undef
     person: person === "none" || (person && uuid.test(person)) ? person : undefined,
     state: v("state"),
     view: ACTIVITY_VIEWS.includes(view as (typeof ACTIVITY_VIEWS)[number]) ? (view as ActivityFilters["view"]) : undefined,
+    dept: isDepartment(v("dept")) ? v("dept") : undefined,
   };
 }
 
@@ -780,10 +866,12 @@ export async function activityReport(user: AccessSubject, f: ActivityFilters = {
     trackingContext(prisma),
   ]);
   const all: ActivityRow[] = stores.flatMap((s) =>
-    trackSteps(s, ctx.templates, ctx.people, today).map((t) => ({
-      ...t,
-      store: { id: s.id, storeCode: s.storeCode, name: s.name, city: s.city, state: s.state, ownerName: s.owner.name, overallStatus: s.overallStatus },
-    })),
+    trackSteps(s, ctx.templates, ctx.people, today)
+      .filter((t) => !f.dept || t.departments.includes(f.dept))
+      .map((t) => ({
+        ...t,
+        store: { id: s.id, storeCode: s.storeCode, name: s.name, city: s.city, state: s.state, ownerName: s.owner.name, overallStatus: s.overallStatus },
+      })),
   );
   const forPerson = (r: ActivityRow) => (f.person === "none" ? !r.done && r.responsible === null : !f.person || r.responsible?.id === f.person || (!r.done && !!r.pendingFrom?.ids.includes(f.person)));
   const view = f.view ?? "all";
@@ -795,7 +883,7 @@ export async function activityReport(user: AccessSubject, f: ActivityFilters = {
       case "overdue":
         return !r.done && r.overdue;
       case "completed":
-        return r.tat.kind === "completed";
+        return r.tat.kind === "completed" || r.tat.kind === "before_tracker";
       case "notstarted":
         return r.status === "NOT_STARTED";
       default:

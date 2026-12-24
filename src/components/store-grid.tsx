@@ -18,9 +18,9 @@ const CELL: Record<StageCell["state"], { cls: string; Icon: typeof Check; text: 
 
 /** Store × SOP stage grid — one row per store, one cell per stage (1, 2, 3, 4, T-7, 5, 6 on site,
  * 6 departments, 7). Stages with several steps show "done of total". Red outline = overdue. */
-export function StoreGrid({ stores }: { stores: StoreSummary[]; names?: Record<string, string> }) {
+export function StoreGrid({ stores, bare }: { stores: StoreSummary[]; names?: Record<string, string>; bare?: boolean }) {
   return (
-    <div className="overflow-x-auto rounded-lg border bg-card shadow-xs">
+    <div className={cn("overflow-x-auto bg-card", !bare && "rounded-lg border shadow-xs")}>
       <table className="w-full min-w-[1050px] text-sm">
         <thead>
           <tr className="border-b bg-muted/50 text-left text-xs font-medium text-muted-foreground">

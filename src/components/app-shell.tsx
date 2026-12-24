@@ -9,6 +9,8 @@ import { NavLinks, type NavItem } from "./nav-links";
 import { MobileNav } from "./mobile-nav";
 import { UserMenu } from "./user-menu";
 import { BuiltBy } from "./built-by";
+import { AlertBar, SignInAlerts, type AlertLinks } from "./alerts";
+import type { MyAlerts } from "@/lib/queries";
 
 /** assigned: open steps the user is responsible for — "My tasks" shows for them even without a team. */
 function navFor(user: CurrentUser, approvals: { canApprove: boolean; count: number }, assigned: number): NavItem[] {
@@ -19,20 +21,20 @@ function navFor(user: CurrentUser, approvals: { canApprove: boolean; count: numb
     ];
   }
   const items: NavItem[] = [
-    ...(departmentsOf(user.teams).length || assigned > 0 ? [{ href: "/tasks", label: "My tasks", icon: <ListTodo className="size-4" /> }] : []),
+    ...(departmentsOf(user.teams).length || assigned > 0 ? [{ href: "/tasks", label: "My tasks", icon: <ListTodo className="size-4" />, badge: assigned }] : []),
     { href: "/hq", label: "Dashboard", icon: <LayoutDashboard className="size-4" />, exact: true },
     ...(approvals.canApprove ? [{ href: "/hq/approvals", label: "Approvals", icon: <ClipboardCheck className="size-4" />, badge: approvals.count }] : []),
-    { href: "/hq/reports/rag", label: "Weekly RAG", icon: <TrafficCone className="size-4" /> },
-    { href: "/hq/reports/delays", label: "Delays report", icon: <Clock className="size-4" /> },
-    { href: "/hq/reports/activities", label: "Activity report", icon: <ListChecks className="size-4" /> },
-    { href: "/hq/reports/costs", label: "Cost report", icon: <IndianRupee className="size-4" /> },
-    { href: "/hq/map", label: "Map view", icon: <Map className="size-4" /> },
+    { href: "/notifications", label: "Notifications", icon: <Bell className="size-4" /> },
+    { href: "/hq/reports/rag", label: "Weekly RAG", icon: <TrafficCone className="size-4" />, group: "Reports" },
+    { href: "/hq/reports/delays", label: "Delays report", icon: <Clock className="size-4" />, group: "Reports" },
+    { href: "/hq/reports/activities", label: "Activity report", icon: <ListChecks className="size-4" />, group: "Reports" },
+    { href: "/hq/reports/costs", label: "Cost report", icon: <IndianRupee className="size-4" />, group: "Reports" },
+    { href: "/hq/map", label: "Map view", icon: <Map className="size-4" />, group: "Reports" },
   ];
-  if (can.createStore(user)) items.push({ href: "/stores/new", label: "Add store", icon: <Plus className="size-4" /> });
+  if (can.createStore(user)) items.push({ href: "/stores/new", label: "Add store", icon: <Plus className="size-4" />, group: "Manage" });
   if (user.role === "SUPER_ADMIN") {
-    items.push({ href: "/hq/settings", label: "Settings", icon: <Settings className="size-4" /> });
+    items.push({ href: "/hq/settings", label: "Settings", icon: <Settings className="size-4" />, group: "Manage" });
   }
-  items.push({ href: "/notifications", label: "Notifications", icon: <Bell className="size-4" /> });
   return items;
 }
 
@@ -69,15 +71,28 @@ export function AppShell({
   unread,
   approvals,
   assigned = 0,
+  alerts,
+  welcome = false,
   children,
 }: {
   user: CurrentUser;
   unread: number;
   approvals: { canApprove: boolean; count: number };
   assigned?: number;
+  /** What needs the user now (red bar, sign-in pop-up). */
+  alerts?: MyAlerts;
+  /** First page after sign-in: show the pop-up of alerts. */
+  welcome?: boolean;
   children: ReactNode;
 }) {
   const nav = navFor(user, approvals, assigned);
+  const links: AlertLinks = {
+    tasks: user.role === "STORE_OWNER" ? "/owner" : nav.some((n) => n.href === "/tasks") ? "/tasks" : null,
+    approvals: approvals.canApprove ? "/hq/approvals" : null,
+  };
+  const approvalsWaiting = approvals.canApprove ? approvals.count : 0;
+  const bar = alerts ? <AlertBar alerts={alerts} approvals={approvalsWaiting} links={links} /> : null;
+  const popup = alerts && welcome ? <SignInAlerts name={user.name} alerts={alerts} approvals={approvalsWaiting} links={links} /> : null;
   const roleLabel =
     (user.role === "TEAM_MEMBER" && departmentsOf(user.teams).length
       ? teamsLabel(user.teams)
@@ -99,6 +114,8 @@ export function AppShell({
             </div>
           </div>
         </header>
+        {bar}
+        {popup}
         <main className="mx-auto w-full max-w-5xl flex-1 px-4 pt-5 pb-24 md:pb-10">
           {children}
           <div className="mt-10 flex justify-center">
@@ -139,6 +156,8 @@ export function AppShell({
             <UserMenu name={user.name} roleLabel={roleLabel} />
           </div>
         </header>
+        {bar}
+        {popup}
         <main className="w-full flex-1 px-4 py-6 lg:px-8">{children}</main>
       </div>
     </div>
