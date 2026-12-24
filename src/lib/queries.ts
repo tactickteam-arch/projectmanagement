@@ -18,7 +18,7 @@ import { stepGlance, storeGlance, type StoreGlance } from "@/lib/glance";
 import type { Person } from "@/lib/responsibility";
 import { acRequirement, requiredLoadKw } from "@/lib/sop-rules";
 import { computeProgressPercent, countDone, daysOverdue, flowModules, isDone, isOverdue, pendingGates, TOTAL_STEPS } from "@/lib/status";
-import { isBeforeTracker, stepTat, tatLabel, tokenAdvanceDoneOn } from "@/lib/tat";
+import { isBeforeTracker, joinedTrackerOn, stepTat, tatLabel, tokenAdvanceDoneOn } from "@/lib/tat";
 import { getModuleDefinition, MODULE_TYPES, moduleOrder, STAGE_COLUMNS } from "@/modules";
 import type { AfterAction, DoneBy, FieldDef, StepGroup, StoreSource } from "@/modules/types";
 
@@ -597,6 +597,7 @@ export async function myTasks(user: AccessSubject) {
   const storeOf = (s: (typeof stores)[number]) => ({ id: s.id, storeCode: s.storeCode, name: s.name, city: s.city, state: s.state, overallStatus: s.overallStatus });
   const items = stores.flatMap((s) => {
     const tokenOn = tokenAdvanceDoneOn(s.modules);
+    const joinedOn = joinedTrackerOn(s.modules);
     return s.modules
       // My teams' steps, and steps I am responsible for (even outside my teams).
       .filter((m) => MODULE_TYPES.includes(m.moduleType) && (mine.includes(m.moduleType) || m.assignee?.id === user.id) && !(m.status === "COMPLETED" && m.approvalStatus === "APPROVED"))
@@ -629,7 +630,7 @@ export async function myTasks(user: AccessSubject) {
           waitingFor,
           responsible: m.assignee,
           assignedToMe: m.assignee?.id === user.id,
-          tatLabel: tatLabel(stepTat({ moduleType: m.moduleType, status: m.status, actualStart: iso(m.actualStart), actualEnd: iso(m.actualEnd), completedAt: m.completedAt?.toISOString() ?? null, beforeTracker: isBeforeTracker(m.details) }, tokenOn, todayStr).tat),
+          tatLabel: tatLabel(stepTat({ moduleType: m.moduleType, status: m.status, actualStart: iso(m.actualStart), actualEnd: iso(m.actualEnd), completedAt: m.completedAt?.toISOString() ?? null, beforeTracker: isBeforeTracker(m.details) }, tokenOn, todayStr, joinedOn).tat),
           store: storeOf(s),
         };
       });

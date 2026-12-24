@@ -53,10 +53,17 @@ export function TatText({ tat, label, className }: { tat: Tat; label: string; cl
   );
 }
 
-/** "from token advance (12 Dec 2026)": the step's TAT is counted from the token advance (14 Dec 2026 rule). */
-export function TatFrom({ fromToken, start, className }: { fromToken: boolean; start: string | null; className?: string }) {
-  if (!fromToken || !start) return null;
-  return <span className={cn("block text-xs whitespace-nowrap text-muted-foreground", className)}>from token advance ({formatDate(start)})</span>;
+/**
+ * "from token advance (12 Dec 2026)": the step's TAT is counted from the token advance (14 Dec 2026 rule);
+ * "from joining the tracker (24 Dec 2026)": from the day a store added part-way joined (24 Dec 2026 rule).
+ */
+export function TatFrom({ fromToken, fromJoin = false, start, className }: { fromToken: boolean; fromJoin?: boolean; start: string | null; className?: string }) {
+  if ((!fromToken && !fromJoin) || !start) return null;
+  return (
+    <span className={cn("block text-xs whitespace-nowrap text-muted-foreground", className)}>
+      {fromJoin ? "from joining the tracker" : "from token advance"} ({formatDate(start)})
+    </span>
+  );
 }
 
 /** One line for step cards: responsible person · TAT. */

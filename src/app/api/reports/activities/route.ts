@@ -83,7 +83,7 @@ export async function GET(request: Request) {
           completed: r.completedOn,
           tatDays: r.tatDays,
           tat: r.tatLabel,
-          tatFrom: r.tat.kind === "not_started" || !r.tatStart ? "" : r.tatFromToken ? `Token advance, ${formatDate(r.tatStart)}` : `Start date, ${formatDate(r.tatStart)}`,
+          tatFrom: r.tat.kind === "not_started" || !r.tatStart ? "" : r.tatFromJoin ? `Joined the tracker, ${formatDate(r.tatStart)}` : r.tatFromToken ? `Token advance, ${formatDate(r.tatStart)}` : `Start date, ${formatDate(r.tatStart)}`,
           plannedDays: r.plannedDays,
           daysLate: r.daysLate !== null && r.daysLate > 0 ? r.daysLate : null,
           approvedBy: r.approvedBy,

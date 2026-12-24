@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { can } from "../src/lib/auth/permissions";
 import { midwayProblems, withNeeds, withoutDependents } from "../src/lib/midway";
 import { midwaySteps } from "../src/lib/midway-steps";
-import { computeTat, daysLate, isBeforeTracker, stepTat, tatDays, tatLabel } from "../src/lib/tat";
+import { computeTat, daysLate, isBeforeTracker, joinedTrackerOn, stepTat, tatDays, tatLabel } from "../src/lib/tat";
 
 // 23 Dec 2026 meeting: Sangeetha's running stores join the tracker at their current stage.
 
@@ -87,5 +87,46 @@ describe("TAT of a step done before the tracker", () => {
   it("steps not marked are unaffected", () => {
     assert.equal(isBeforeTracker({}), false);
     assert.equal(isBeforeTracker(null), false);
+  });
+});
+
+describe("TAT in a store added part-way counts from the day it joined (24 Dec 2026)", () => {
+  const joined = "2026-12-24";
+  const token = "2026-09-01"; // paid long before the store joined the tracker
+  const day = "2027-01-05";
+  it("the join day is read from the steps marked done before the tracker, as an India date", () => {
+    const marker = (at: string) => ({ details: { beforeTracker: { by: "HQ Admin", at, completedOn: "2026-09-01" } } });
+    assert.equal(joinedTrackerOn([{ details: {} }, marker("2026-12-23T20:00:00.000Z")]), "2026-12-24", "01:30 IST on 24 Dec");
+    assert.equal(joinedTrackerOn([{ details: {} }, { details: null }]), null, "a store tracked from step 1");
+  });
+  it("a step after the token advance counts from the join day, not the old token payment", () => {
+    const r = stepTat({ moduleType: "HR", status: "IN_PROGRESS", actualStart: "2026-12-28", actualEnd: null }, token, day, joined);
+    assert.deepEqual([r.start, r.fromJoin, r.fromToken], [joined, true, false]);
+    assert.equal(tatLabel(r.tat), "12 days so far");
+  });
+  it("a store tracked from step 1 keeps the token payment rule", () => {
+    const r = stepTat({ moduleType: "HR", status: "IN_PROGRESS", actualStart: "2026-12-28", actualEnd: null }, token, day);
+    assert.deepEqual([r.start, r.fromJoin, r.fromToken], [token, false, true]);
+  });
+  it("a start date entered before the join day is counted from the join day", () => {
+    const r = stepTat({ moduleType: "LANDLORD_CHECK", status: "COMPLETED", actualStart: "2026-12-01", actualEnd: "2026-12-30" }, null, day, joined);
+    assert.deepEqual([r.start, r.fromJoin, r.tat.kind, tatDays(r.tat)], [joined, true, "completed", 6]);
+  });
+  it("a step started after the join day keeps its own start", () => {
+    const r = stepTat({ moduleType: "LANDLORD_CHECK", status: "IN_PROGRESS", actualStart: "2026-12-28", actualEnd: null }, null, day, joined);
+    assert.deepEqual([r.start, r.fromJoin, tatDays(r.tat)], ["2026-12-28", false, 8]);
+  });
+  it("a started step with no start date counts from the join day", () => {
+    const r = stepTat({ moduleType: "LANDLORD_CHECK", status: "IN_PROGRESS", actualStart: null, actualEnd: null }, null, day, joined);
+    assert.deepEqual([r.start, r.fromJoin, tatDays(r.tat)], [joined, true, 12]);
+  });
+  it("a step finished before the join day counts as done before the tracker", () => {
+    const r = stepTat({ moduleType: "HR", status: "COMPLETED", actualStart: null, actualEnd: "2026-12-10" }, token, day, joined);
+    assert.equal(r.tat.kind, "before_tracker");
+    assert.equal(daysLate(r.tat, "2026-11-30", day), null, "no days late for time before the tracker");
+  });
+  it("steps not started stay Not Started", () => {
+    const r = stepTat({ moduleType: "HR", status: "NOT_STARTED", actualStart: null, actualEnd: null }, token, day, joined);
+    assert.deepEqual([r.tat.kind, r.fromJoin], ["not_started", false]);
   });
 });

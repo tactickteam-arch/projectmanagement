@@ -320,7 +320,16 @@ export function buildCompletionPdf(input: CompletionReportInput): ArrayBuffer {
   t(`Every step · ${store.storeCode} ${store.name}`, M, 9.5);
   font(7.5);
   ink([203, 213, 225]);
-  t("TAT = completion date − start date. Steps after the token advance count from the token payment.", M, 15);
+  // A store added part-way counts TAT from the day it joined the tracker (decided 24 Dec 2026).
+  const partWay = input.steps.some((s) => s.tat.kind === "before_tracker");
+  const joinedOn = input.steps.find((s) => s.tatFromJoin && s.tatStart)?.tatStart ?? null;
+  t(
+    partWay
+      ? `TAT = completion date − start date. Added part-way: TAT counts from the day it joined the tracker${joinedOn ? ` (${formatDate(joinedOn)})` : ""}.`
+      : "TAT = completion date − start date. Steps after the token advance count from the token payment.",
+    M,
+    15,
+  );
   autoTable(doc, {
     startY: 26,
     margin: { left: M, right: M, top: 14, bottom: 16 },

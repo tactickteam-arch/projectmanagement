@@ -242,7 +242,7 @@ function Responsibility({ m, store, reminder }: { m: ModuleView; store: StoreDet
           <TatText tat={t.tat} label={t.tatLabel} className="text-base" />
           {t.plannedDays !== null && <span className="text-xs text-muted-foreground">· plan {t.plannedDays} days</span>}
           {t.completedOn && t.daysLate !== null && t.daysLate > 0 && <span className="text-xs text-red-700">· {t.daysLate} day{t.daysLate === 1 ? "" : "s"} after the due date</span>}
-          {t.tat.kind !== "not_started" && <TatFrom fromToken={t.tatFromToken} start={t.tatStart} className="basis-full" />}
+          {t.tat.kind !== "not_started" && <TatFrom fromToken={t.tatFromToken} fromJoin={t.tatFromJoin} start={t.tatStart} className="basis-full" />}
         </p>
       </CardContent>
     </Card>

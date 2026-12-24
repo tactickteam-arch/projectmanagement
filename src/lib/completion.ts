@@ -18,6 +18,9 @@ export interface CompletionStepInput
   extends Pick<TrackedStep, "moduleType" | "code" | "displayName" | "done" | "tat" | "plannedStart" | "plannedEnd" | "actualStart" | "completedOn" | "daysLate" | "overdue" | "tatDays" | "plannedDays" | "responsible" | "teams"> {
   /** Team keys that fill in the step (the store owner included). */
   editTeams: readonly string[];
+  /** TAT counted from the day a store added part-way joined the tracker, and that day. */
+  tatFromJoin?: boolean;
+  tatStart?: string | null;
 }
 
 export interface CompletionStage {

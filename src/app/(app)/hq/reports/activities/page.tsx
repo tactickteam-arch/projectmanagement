@@ -154,7 +154,7 @@ export default async function ActivityReportPage({ searchParams }: PageProps<"/h
                       </td>
                       <td className="px-3 py-2.5">
                         <TatText tat={r.tat} label={r.tatLabel} />
-                        {r.tat.kind !== "not_started" && <TatFrom fromToken={r.tatFromToken} start={r.tatStart} />}
+                        {r.tat.kind !== "not_started" && <TatFrom fromToken={r.tatFromToken} fromJoin={r.tatFromJoin} start={r.tatStart} />}
                       </td>
                     </tr>
                   ))}

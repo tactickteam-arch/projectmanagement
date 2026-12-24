@@ -8,7 +8,8 @@ import { LANDLORD_CHECK, LOCATION_FILING, TOKEN_ADVANCE } from "@/modules";
  *   TAT = completion date − start date, in days (1 Dec → 4 Dec = 3 days; same day = 0 days).
  * Start date = the step's actual start (recorded when work starts). Decided 14 Dec 2026: for every
  * step after the token advance, the TAT starts once the token advance is done (the day HO paid it),
- * unless the step started before that. Completion date = its actual end, or the day it was marked
+ * unless the step started before that. Decided 24 Dec 2026: in a store added part-way, no TAT
+ * starts before the day the store joined the tracker (see stepTat). Completion date = its actual end, or the day it was marked
  * Completed when no end date was entered.
  *   Completed (work finished, approved or waiting for approval) → the final TAT.
  *   Started, not completed (in progress, blocked, sent back)      → days elapsed since the start.
@@ -99,12 +100,42 @@ export function tatStartOf(moduleType: string, actualStart: string | null, token
   return { start: tokenDoneOn, fromToken: true };
 }
 
-/** TAT of a step of a store, with the token advance rule applied. */
-export function stepTat(i: TatInput & { moduleType: string }, tokenDoneOn: string | null, today: string): { tat: Tat; start: string | null; fromToken: boolean } {
+/**
+ * The day a store added part-way joined the tracker (India date), read from the steps marked done
+ * before the tracker (their marker records when the store was added); null for a store tracked from
+ * step 1.
+ */
+export function joinedTrackerOn(modules: readonly { details: unknown }[]): string | null {
+  for (const m of modules) {
+    const at = (m.details as { beforeTracker?: { at?: unknown } } | null)?.beforeTracker?.at;
+    if (typeof at !== "string") continue;
+    const d = new Date(at);
+    if (!Number.isNaN(d.getTime())) return formatDateOnly(todayInIndia(d));
+  }
+  return null;
+}
+
+/**
+ * TAT of a step of a store, with the token advance rule applied. Decided 24 Dec 2026: in a store
+ * added part-way (`joinedOn` set), a step's TAT is counted from no earlier than the day the store
+ * joined the tracker, not from the old token payment; a step finished before that day counts as
+ * done before the tracker.
+ */
+export function stepTat(
+  i: TatInput & { moduleType: string },
+  tokenDoneOn: string | null,
+  today: string,
+  joinedOn: string | null = null,
+): { tat: Tat; start: string | null; fromToken: boolean; fromJoin: boolean } {
   const before = beforeTrackerTat(i);
-  if (before) return { tat: before, start: null, fromToken: false };
+  if (before) return { tat: before, start: null, fromToken: false, fromJoin: false };
   const from = tatStartOf(i.moduleType, i.actualStart, tokenDoneOn);
-  return { tat: computeTat({ ...i, actualStart: from.start }, today), ...from };
+  if (joinedOn && DATE_RE.test(joinedOn) && i.status !== "NOT_STARTED") {
+    const end = i.status === "COMPLETED" ? safeDate(i.actualEnd) : null;
+    if (end && formatDateOnly(end) < joinedOn) return { tat: { kind: "before_tracker", end: formatDateOnly(end) }, start: null, fromToken: false, fromJoin: false };
+    if (!from.start || from.start < joinedOn) return { tat: computeTat({ ...i, actualStart: joinedOn }, today), start: joinedOn, fromToken: false, fromJoin: true };
+  }
+  return { tat: computeTat({ ...i, actualStart: from.start }, today), ...from, fromJoin: false };
 }
 
 const plural = (n: number) => `${n} day${n === 1 ? "" : "s"}`;

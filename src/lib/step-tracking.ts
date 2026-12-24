@@ -5,7 +5,7 @@ import { missingPrerequisites } from "@/lib/module-rules";
 import { activePeople } from "@/lib/people";
 import { pendingFromAll, stepStatusLabel, type PendingFrom, type Person } from "@/lib/responsibility";
 import { isDone, isOverdue } from "@/lib/status";
-import { daysLate, isBeforeTracker, plannedDays, stepTat, tatDays, tatLabel, tokenAdvanceDoneOn, type Tat } from "@/lib/tat";
+import { daysLate, isBeforeTracker, joinedTrackerOn, plannedDays, stepTat, tatDays, tatLabel, tokenAdvanceDoneOn, type Tat } from "@/lib/tat";
 import { departmentsOf, STORE_OWNER_TEAM, teamsLabel } from "@/lib/teams";
 import { getModuleDefinition, MODULE_TYPES, moduleOrder } from "@/modules";
 
@@ -75,10 +75,12 @@ export interface TrackedStep {
   /** Due date = planned end. */
   plannedEnd: string | null;
   actualStart: string | null;
-  /** Date the TAT is counted from: the token advance date (steps after it) or the actual start. */
+  /** Date the TAT is counted from: the token advance date (steps after it), the day a part-way store joined the tracker, or the actual start. */
   tatStart: string | null;
   /** The TAT is counted from the token advance (decided 14 Dec 2026). */
   tatFromToken: boolean;
+  /** The TAT is counted from the day the store joined the tracker (stores added part-way, decided 24 Dec 2026). */
+  tatFromJoin: boolean;
   /** Completion date used for the TAT (actual end, or the day it was marked Completed). */
   completedOn: string | null;
   tat: Tat;
@@ -94,6 +96,11 @@ export interface TrackedStep {
 }
 
 const iso = (d: Date | null | undefined) => (d ? formatDateOnly(d) : null);
+
+function planFrom(start: string | null, end: string | null, joined: boolean): number | null {
+  const days = plannedDays(start, end);
+  return joined && days !== null ? Math.max(0, days) : days;
+}
 
 /** Departments involved in a step: who fills it in, who approves it, who records after the approval (store owner left out). */
 export function stepDepartments(t: { editTeams: readonly string[]; approverTeam: string | null }, moduleType: string): string[] {
@@ -128,13 +135,15 @@ export function trackSteps(store: TrackedStore, templates: readonly TemplateRef[
     store,
   );
   const tokenOn = tokenAdvanceDoneOn(modules);
+  const joinedOn = joinedTrackerOn(store.modules);
   return modules
     .map((m) => {
       const t = byType.get(m.moduleType) as TemplateRef;
-      const { tat, start: tatStart, fromToken } = stepTat(
+      const { tat, start: tatStart, fromToken, fromJoin } = stepTat(
         { moduleType: m.moduleType, status: m.status, actualStart: iso(m.actualStart), actualEnd: iso(m.actualEnd), completedAt: m.completedAt?.toISOString() ?? null, beforeTracker: isBeforeTracker(m.details) },
         tokenOn,
         todayStr,
+        joinedOn,
       );
       const done = isDone(m);
       const waiting = m.status === "NOT_STARTED" && missingPrerequisites(m.moduleType, modules).length > 0;
@@ -159,12 +168,13 @@ export function trackSteps(store: TrackedStore, templates: readonly TemplateRef[
         actualStart: iso(m.actualStart),
         tatStart,
         tatFromToken: fromToken,
+        tatFromJoin: fromJoin,
         completedOn: tat.kind === "completed" || tat.kind === "before_tracker" ? tat.end : null,
         tat,
         tatLabel: tatLabel(tat),
         tatDays: tatDays(tat),
-        // Days the plan allows, counted from the same day as the TAT.
-        plannedDays: plannedDays(fromToken ? tatStart : iso(m.plannedStart), plannedEnd),
+        // Days the plan allows, counted from the same day as the TAT (never below 0 for a store that joined after a due date).
+        plannedDays: planFrom(fromToken || fromJoin ? tatStart : iso(m.plannedStart), plannedEnd, fromJoin),
         daysLate: tat.kind === "before_tracker" ? null : tat.kind === "completed" || isOverdue(m.plannedEnd, m.status, today) ? daysLate(tat, plannedEnd, todayStr) : plannedEnd ? 0 : null,
         overdue: isOverdue(m.plannedEnd, m.status, today),
         blockerReason: m.blockerReason,

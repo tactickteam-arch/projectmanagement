@@ -83,7 +83,7 @@ export function StepTracker({ store }: { store: StoreDetail }) {
                     </td>
                     <td className="px-2.5 py-2.5">
                       <TatText tat={t.tat} label={t.tatLabel} />
-                      {t.tat.kind !== "not_started" && <TatFrom fromToken={t.tatFromToken} start={t.tatStart} />}
+                      {t.tat.kind !== "not_started" && <TatFrom fromToken={t.tatFromToken} fromJoin={t.tatFromJoin} start={t.tatStart} />}
                       {t.plannedDays !== null && t.tat.kind !== "not_started" && <p className="text-xs whitespace-nowrap text-muted-foreground">plan {t.plannedDays} days</p>}
                     </td>
                   </tr>
