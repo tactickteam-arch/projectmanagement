@@ -68,15 +68,15 @@ export function midwayProblems(input: MidwayInput, steps: readonly MidwayStep[],
   const done = new Set<string>();
   for (const d of input.done) {
     if (!known.has(d.moduleType) || MIDWAY_EXCLUDED.includes(d.moduleType)) {
-      errors._ = `${name(d.moduleType)} cannot be marked done when adding a store.`;
+      errors._ ??= `${name(d.moduleType)} cannot be marked done when adding a store.`;
       continue;
     }
-    if (done.has(d.moduleType)) errors._ = `${name(d.moduleType)} is ticked twice.`;
+    if (done.has(d.moduleType)) errors._ ??= `${name(d.moduleType)} is ticked twice.`;
     done.add(d.moduleType);
   }
   for (const t of done) {
     const missing = (steps.find((s) => s.moduleType === t)?.needs ?? []).filter((n) => !done.has(n));
-    if (missing.length) errors._ = `${name(t)} cannot be done before ${missing.map(name).join(", ")}. Tick ${missing.length === 1 ? "it" : "them"} too.`;
+    if (missing.length) errors._ ??= `${name(t)} cannot be done before ${missing.map(name).join(", ")}. Tick ${missing.length === 1 ? "it" : "them"} too.`;
   }
   const dateOf = new Map(input.done.map((d) => [d.moduleType, d.completedOn]));
   for (const [t, v] of dateOf) {

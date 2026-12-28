@@ -158,7 +158,7 @@ function EditStoreForm({ store, onDone }: { store: EditableStore; onDone: () => 
       </Field>
       <Field label="Store type">
         <Select value={storeType} onValueChange={(v) => setStoreType(v as typeof storeType)}>
-          <SelectTrigger className="w-full">
+          <SelectTrigger className="w-full" aria-label="Store type">
             <SelectValue placeholder="Choose" />
           </SelectTrigger>
           <SelectContent>

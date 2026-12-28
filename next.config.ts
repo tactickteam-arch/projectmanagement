@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // No "X-Powered-By: Next.js" header (it only tells visitors what the site runs on).
+  poweredByHeader: false,
   // Cache Components is off: every page here is per-user and session-dependent,
   // so plain dynamic rendering is simpler and gives real HTTP redirects for auth.
   turbopack: {

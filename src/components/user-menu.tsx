@@ -30,7 +30,7 @@ export function UserMenu({ name, roleLabel }: { name: string; roleLabel: string 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="rounded-full" aria-label="Account menu">
+        <Button variant="ghost" size="icon" className="rounded-full" aria-label={`Account menu, ${initials || "U"}`}>
           <span className="grid size-8 place-items-center rounded-full bg-secondary text-xs font-semibold">{initials || "U"}</span>
         </Button>
       </DropdownMenuTrigger>

@@ -168,9 +168,9 @@ function CreateUserDialog({ codeLogin }: { codeLogin: boolean }) {
             {errors.phone && <p className="text-xs text-destructive">{errors.phone}</p>}
           </div>
           <div className="space-y-1.5">
-            <Label>Role</Label>
+            <Label htmlFor="user-role">Role</Label>
             <Select value={role} onValueChange={setRole}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="user-role" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

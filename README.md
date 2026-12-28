@@ -59,7 +59,7 @@ Production mode: `npm run build && npm start`. To sign in from a phone on the sa
 - **Real stores only.** The demo stores, their files and alerts were deleted on 20 Dec 2026 and the demo logins switched off. A full backup was kept outside this repository. Never run `npm run db:seed` against the live database; train on a local copy.
 - **Live accounts:** HQ admin (held by Tactick; its password is kept privately, never in this repository), Manjunath J and Sumanth. Other staff are added in Settings → Users from Sangeetha's staff list.
 - **Database changes:** apply a migration to the live database (and record it in `_prisma_migrations`) before pushing code that needs it. Take a backup first.
-- **Before switching on e-mail codes** (`RESEND_API_KEY` + `EMAIL_FROM`): give the HQ admin account a real mailbox. Its address ends in `.test`, which cannot receive a code, and passwords stop working then (except demo addresses while `DEMO_PASSWORD_LOGIN=1`), so it could no longer sign in.
+- **Before switching on e-mail codes** (Microsoft 365: `M365_TENANT_ID`, `M365_CLIENT_ID`, `M365_CLIENT_SECRET` and `M365_SENDER`; or Resend: `RESEND_API_KEY` + `EMAIL_FROM`): give the HQ admin account a real mailbox. Its address ends in `.test`, which cannot receive a code, and passwords stop working then (except demo addresses while `DEMO_PASSWORD_LOGIN=1`), so it could no longer sign in.
 
 ## Demo accounts (development only)
 
@@ -123,7 +123,7 @@ Re-running `npm run db:seed` resets the demo data.
 - **Floors** (4 Dec, up to the 5th floor from 14 Dec): Ground to Fifth and Other (with a description), any combination, on Add and Edit store, the store page and the store export
 - **PIN code lookup** (4 Dec): a 6-digit PIN code fills State, City and Area from India Post (on Add store, a changed PIN code replaces them — 14 Dec; Edit store keeps state and city) and moves the map pin to the PIN code's area via OpenStreetMap; the pin can be dragged to the exact store; Add and Edit store
 - Interiors cost vs the approved quotation; RK is alerted the first time it goes over
-- E-mail copy of every alert (Resend), once `RESEND_API_KEY` and `EMAIL_FROM` are set
+- E-mail copy of every alert, once e-mail is set up: Sangeetha's Microsoft 365 mailbox (`M365_TENANT_ID`, `M365_CLIENT_ID`, `M365_CLIENT_SECRET`, `M365_SENDER`; an Entra app with the Mail.Send application permission, limited to that mailbox), used first, or Resend (`RESEND_API_KEY` and `EMAIL_FROM`). Setting either also switches sign-in to e-mail codes
 - WhatsApp copy of every alert (14 Dec; WhatsApp Business Platform, Meta Cloud API) to each person's mobile number (Settings → Users → Edit), once `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` and `WHATSAPP_TEMPLATE` are set. Template (category Utility): "Hello {{1}}, new on the Sangeetha Store Launch Tracker: {{2}} Open: {{3}}"
 - Race-safe: two people saving, approving, recording or closing the same thing at once — the first one counts and the second is asked to refresh; store codes stay unique when stores are added at the same moment; the daily and weekly alerts run once
 - Add to Home screen (web app manifest and icons)
@@ -131,7 +131,14 @@ Re-running `npm run db:seed` resets the demo data.
 - **Sign-in lockout** (20 Dec): 5 wrong passwords or e-mail codes lock the account for 15 minutes. HQ setting a new password unlocks it. A locked account is sent no new code, and the answer does not say so
 - **MOU files** (20 Dec): MOU copies and signed MOUs may hold the landlord's PAN, Aadhaar and bank details, so they open only for Accounts, Legal and the person who uploaded them. Everyone else, HQ included, sees "Hidden (KYC)" with no link
 - **Mistyped dates** (21 Dec): the keys, soft launch, payment, signature and stock arrival dates cannot be in the future, and any date with an impossible day or a year more than 5 years away is refused with a clear message
-- **Security headers** (20 Dec): no framing by other sites, `nosniff`, HSTS, a strict referrer policy and only camera and location allowed
+- **Security headers** (20 Dec): no framing by other sites, `nosniff`, HSTS, a strict referrer policy and only camera and location allowed (28 Dec: no `X-Powered-By` header)
+- **Dashboard** (24 Dec): coloured counts (active, Red, Amber, Green, launched) that filter the board, then three panels — Needs attention, Late steps by department and Launching next — above the board
+- **Department filter** (24 Dec): pick a department on the dashboard, the delays report or the activity report to see only its steps; the Excel and PDF are named after it
+- **Send reminder** (24 Dec): HQ, the Regional Manager, Boss + CEO, RK or a store creator reminds whoever a step is waiting on (alert, and e-mail once on), with an optional note; one reminder per step every 4 hours
+- **Sign-in alerts** (24 Dec): right after sign-in, a pop-up lists the person's late steps, approvals and new alerts; a red bar under the top bar shows the same counts (solid red when a step with them is late)
+- **Completion report** (24 Dec): a PDF per store from its page (Progress report until it launches): stages against the plan, on time vs late, which department added the delay (only the days its own step added), and every step with its TAT
+- **Map key** (24 Dec): in columns with bigger text; the pins can be coloured by stage or by Red / Amber / Green
+- **Adding a store part-way** (24 Dec, HQ only): Add store → "Already under way" ticks the steps done before the tracker (with the token payment, keys, sign board and materials dates); they are saved as done without approvals and show "Done before the tracker", the teams of the steps that can start are told, and every other step counts its TAT from the day the store joined the tracker (or its own start, if later)
 
 **Deferred**
 - Offline use, vendor logins (not needed)
@@ -148,7 +155,7 @@ Re-running `npm run db:seed` resets the demo data.
 ## Checks
 
 ```bash
-npm test          # 151 unit tests (SOP rules, status, step rules, scheduling, access, store codes, TAT incl. from the token advance, responsibility, floors, PIN code, WhatsApp, the at-a-glance board, sign-in lockout, MOU files, mistyped dates)
+npm test          # 193 unit tests (SOP rules, status, step rules, scheduling, access, store codes, TAT incl. from the token advance and from joining the tracker, responsibility, floors, PIN code, WhatsApp, the at-a-glance board, sign-in lockout, MOU files, mistyped dates, the dashboard, departments, completion report, part-way stores, reminders, e-mail sender)
 npm run typecheck
 npm run lint
 ```

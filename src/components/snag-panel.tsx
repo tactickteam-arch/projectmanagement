@@ -194,9 +194,9 @@ function NewSnagForm({
         {errors.title && <p className="text-xs text-destructive">{errors.title}</p>}
       </div>
       <div className="space-y-1.5">
-        <Label>When found *</Label>
+        <Label htmlFor="snag-stage">When found *</Label>
         <Select value={stage} onValueChange={(v) => setStage(v as SnagItem["stage"])}>
-          <SelectTrigger className="w-full">
+          <SelectTrigger id="snag-stage" className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -209,9 +209,9 @@ function NewSnagForm({
         </Select>
       </div>
       <div className="space-y-1.5">
-        <Label>Who fixes it *</Label>
+        <Label htmlFor="snag-team">Who fixes it *</Label>
         <Select value={team} onValueChange={chooseTeam}>
-          <SelectTrigger className="w-full">
+          <SelectTrigger id="snag-team" className="w-full">
             <SelectValue placeholder="Choose department" />
           </SelectTrigger>
           <SelectContent>

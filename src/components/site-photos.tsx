@@ -111,9 +111,9 @@ export function SitePhotos({
           </CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label>Work shown *</Label>
+              <Label htmlFor="site-photo-step">Work shown *</Label>
               <Select value={step} onValueChange={setStep}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="site-photo-step" className="w-full">
                   <SelectValue placeholder="Choose the work" />
                 </SelectTrigger>
                 <SelectContent>

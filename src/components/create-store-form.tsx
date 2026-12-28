@@ -111,9 +111,9 @@ export function CreateStoreForm({
           </div>
           {owners && (
             <div className="space-y-1.5 sm:col-span-2">
-              <Label>Store owner *</Label>
+              <Label htmlFor="ownerId">Store owner *</Label>
               <Select value={ownerId} onValueChange={setOwnerId}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="ownerId" className="w-full">
                   <SelectValue placeholder="Assign to a store owner" />
                 </SelectTrigger>
                 <SelectContent>
@@ -134,9 +134,9 @@ export function CreateStoreForm({
             <PincodeStatus loc={loc} />
           </div>
           <div className="space-y-1.5">
-            <Label>State / UT *</Label>
+            <Label htmlFor="state">State / UT *</Label>
             <Select value={loc.state} onValueChange={loc.setState}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="state" className="w-full">
                 <SelectValue placeholder="Choose state" />
               </SelectTrigger>
               <SelectContent>
@@ -164,9 +164,9 @@ export function CreateStoreForm({
             <Textarea id="address" name="address" rows={2} />
           </div>
           <div className="space-y-1.5">
-            <Label>Store type</Label>
+            <Label htmlFor="storeType">Store type</Label>
             <Select value={storeType} onValueChange={setStoreType}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="storeType" className="w-full">
                 <SelectValue placeholder="Choose" />
               </SelectTrigger>
               <SelectContent>

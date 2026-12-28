@@ -95,7 +95,10 @@ export function StepTracker({ store }: { store: StoreDetail }) {
       </Card>
       <p className="text-xs text-muted-foreground">
         TAT = completion date − start date. Open steps show the days since they started. The start date is recorded when work on the step starts (or entered on the step); the completion date when it
-        is marked Completed. Steps after the token advance count their TAT from the day the token advance was done.
+        is marked Completed.{" "}
+        {before > 0
+          ? "This store was added part-way: the steps done before it joined the tracker have no TAT, and every other step counts its TAT from the day the store joined (or from its own start, if later)."
+          : "Steps after the token advance count their TAT from the day the token advance was done."}
         {store.canAssign ? " The responsible person can fill in the step even if they are not in its team, and gets its alerts." : ""}
       </p>
     </div>

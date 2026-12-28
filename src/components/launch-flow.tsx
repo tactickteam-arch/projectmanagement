@@ -91,7 +91,7 @@ export function LaunchFlow({ store, user }: { store: StoreDetail; user: AccessSu
       <Connector />
       <section className="rounded-xl border-2 border-amber-300 bg-amber-50/40 p-3 sm:p-4" aria-labelledby="t7">
         <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="grid h-7 shrink-0 place-items-center rounded-full bg-amber-500 px-2 text-xs font-bold text-white" aria-hidden>
+          <span className="grid h-7 shrink-0 place-items-center rounded-full bg-amber-500 px-2 text-xs font-bold text-amber-950" aria-hidden>
             T-7
           </span>
           <h3 id="t7" className="font-semibold">

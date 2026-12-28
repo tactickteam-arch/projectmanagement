@@ -8,6 +8,7 @@ import { prisma } from "@/lib/db";
 import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
 import { formatDateTime } from "@/lib/format";
 import { notifyUsers } from "@/lib/notify";
+import { reminderMessage } from "@/lib/reminder-text";
 import { trackedStoreSelect, trackingContext, trackSteps } from "@/lib/step-tracking";
 
 /**
@@ -18,6 +19,8 @@ import { trackedStoreSelect, trackingContext, trackSteps } from "@/lib/step-trac
  */
 
 export const REMINDER_GAP_HOURS = 4;
+/** Advisory lock namespace for reminders (two-key form, so it never meets the one-key store-code lock). */
+const REMINDER_LOCK = 72_640_002;
 export const RemindInput = z.object({ note: z.string().trim().max(300).optional().default("") });
 
 export interface ReminderTarget {
@@ -51,7 +54,7 @@ export async function reminderTarget(user: CurrentUser, moduleId: string): Promi
     target: {
       ids: keep.map((p) => p.id),
       names: keep.map((p) => p.name),
-      what: pf.stage === "approval" ? `${pf.team} approval` : pf.stage === "record" ? pf.note : pf.stage === "earlier" ? `${pf.viaStep}, which ${step.code} ${step.displayName} is waiting for` : pf.note,
+      what: pf.stage === "approval" ? `${pf.team} approval` : pf.stage === "record" ? pf.note : pf.stage === "earlier" ? `${step.code} ${step.displayName} is waiting for it` : pf.note,
       stepLabel: pf.stage === "earlier" ? (pf.viaStep ?? `${step.code} ${step.displayName}`) : `${step.code} ${step.displayName}`,
       daysLate: step.overdue ? (step.daysLate ?? 0) : 0,
     },
@@ -66,20 +69,21 @@ export async function sendReminder(user: CurrentUser, moduleId: string, raw: unk
   if (!target) throw badRequest(`${stepName} is done. There is nothing to remind anyone about.`);
   if (!target.ids.length) throw badRequest("Nobody to remind yet. Choose the person responsible for this step first.");
 
-  const since = new Date(Date.now() - REMINDER_GAP_HOURS * 3600_000);
-  const last = await prisma.activityLog.findFirst({
-    where: { storeModuleId: moduleId, action: "module.reminder_sent", createdAt: { gte: since } },
-    orderBy: { createdAt: "desc" },
-    select: { createdAt: true, user: { select: { name: true } } },
-  });
-  if (last) {
-    const next = new Date(last.createdAt.getTime() + REMINDER_GAP_HOURS * 3600_000);
-    throw conflict(`${last.user?.name ?? "Someone"} already sent a reminder at ${formatDateTime(last.createdAt.toISOString())}. You can send another after ${formatDateTime(next.toISOString())}.`);
-  }
-
-  const late = target.daysLate > 0 ? ` It is ${target.daysLate} day${target.daysLate === 1 ? "" : "s"} late.` : "";
-  const message = `Reminder from ${user.name}: ${store.name} (${store.storeCode}) is waiting on you for ${target.stepLabel} (${target.what}).${late}${note ? ` Note: "${note}"` : ""}`;
+  const message = reminderMessage({ sender: user.name, storeName: store.name, storeCode: store.storeCode, stepLabel: target.stepLabel, what: target.what, daysLate: target.daysLate, note });
   await prisma.$transaction(async (tx) => {
+    // One reminder per step at a time: reminders sent at the same moment queue here, so the gap
+    // check below sees the one before it (the lock ends with the transaction).
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${REMINDER_LOCK}::int, hashtext(${moduleId}))`;
+    const since = new Date(Date.now() - REMINDER_GAP_HOURS * 3600_000);
+    const last = await tx.activityLog.findFirst({
+      where: { storeModuleId: moduleId, action: "module.reminder_sent", createdAt: { gte: since } },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true, user: { select: { name: true } } },
+    });
+    if (last) {
+      const next = new Date(last.createdAt.getTime() + REMINDER_GAP_HOURS * 3600_000);
+      throw conflict(`${last.user?.name ?? "Someone"} already sent a reminder at ${formatDateTime(last.createdAt.toISOString())}. You can send another after ${formatDateTime(next.toISOString())}.`);
+    }
     await notifyUsers(tx, target.ids, { type: "reminder", message, storeId: store.id, storeModuleId: moduleId });
     await logActivity(tx, {
       userId: user.id,

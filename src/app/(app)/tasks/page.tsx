@@ -123,7 +123,7 @@ function Section({ title, hint, rows, empty, muted, limit }: { title: string; hi
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">{empty}</p>
       ) : (
-        <Card className={cn("gap-0 overflow-hidden py-0", muted && "opacity-80")}>
+        <Card className={cn("gap-0 overflow-hidden py-0", muted && "border-dashed bg-muted/20")}>
           <ul className="divide-y">
             {shown.map((r) => (
               <TaskRow key={r.id} r={r} />

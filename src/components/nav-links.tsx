@@ -44,7 +44,7 @@ export function NavLinks({ items, variant, onNavigate }: { items: NavItem[]; var
       {items.map((i, n) => (
         <div key={i.href}>
         {(variant === "sidebar" || variant === "sheet") && i.group && i.group !== items[n - 1]?.group && (
-          <p className={cn("px-3 pt-4 pb-1 text-[11px] font-semibold tracking-wider uppercase", variant === "sidebar" ? "text-sidebar-foreground/45" : "text-muted-foreground")}>{i.group}</p>
+          <p className={cn("px-3 pt-4 pb-1 text-[11px] font-semibold tracking-wider uppercase", variant === "sidebar" ? "text-sidebar-foreground/70" : "text-muted-foreground")}>{i.group}</p>
         )}
         <Link
           href={i.href}

@@ -43,6 +43,10 @@ describe("adding a store part-way: rules", () => {
     assert.match(midwayProblems({ done: [{ moduleType: "SOFT_LAUNCH", completedOn: null }], expectedKeyDate: null }, steps, today)._, /cannot be marked done/);
     assert.match(midwayProblems({ done: [{ moduleType: "NOPE", completedOn: null }], expectedKeyDate: null }, steps, today)._, /cannot be marked done/);
   });
+  it("the first problem is the headline: an unknown step is not hidden behind a later one", () => {
+    const e = midwayProblems({ done: [{ moduleType: "NOPE", completedOn: null }, { moduleType: "KEY_HANDOVER", completedOn: "2026-11-20" }], expectedKeyDate: null }, steps, today);
+    assert.match(e._, /NOPE cannot be marked done/);
+  });
   it("the token payment, keys, sign board and materials dates are required", () => {
     const e = midwayProblems({ done: upToKeys.map((d) => ({ ...d, completedOn: null })), expectedKeyDate: null }, steps, today);
     assert.ok(e["date.TOKEN_ADVANCE"] && e["date.KEY_HANDOVER"]);

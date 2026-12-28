@@ -82,8 +82,8 @@ export default async function MapPage({ searchParams }: PageProps<"/hq/map">) {
         </h2>
         <ul className="grid grid-cols-2 gap-x-6 gap-y-2.5 md:grid-cols-3">
           {key.map((k) => (
-            <li key={k.id} className={cn("flex items-center gap-2.5 text-[15px]", k.count === 0 && "opacity-45")}>
-              <span className="size-4 shrink-0 rounded-full ring-2 ring-white shadow-[0_0_0_1px_rgb(0_0_0/0.15)]" style={{ background: k.color }} aria-hidden />
+            <li key={k.id} className={cn("flex items-center gap-2.5 text-[15px]", k.count === 0 && "text-muted-foreground")}>
+              <span className={cn("size-4 shrink-0 rounded-full ring-2 ring-white shadow-[0_0_0_1px_rgb(0_0_0/0.15)]", k.count === 0 && "opacity-45")} style={{ background: k.color }} aria-hidden />
               <span className="min-w-0">
                 <span className="font-medium">{k.label}</span>
                 {k.words && <span className="block text-xs text-muted-foreground">{k.words}</span>}

@@ -80,7 +80,7 @@ export default async function ActivityReportPage({ searchParams }: PageProps<"/h
                     {report.performance.map((p) => (
                       <tr key={p.id} className="border-b last:border-0">
                         <td className="px-4 py-2">
-                          <Link href={`?${new URLSearchParams({ ...(filters.storeId ? { storeId: filters.storeId } : {}), person: p.id }).toString()}`} className="font-medium hover:underline">
+                          <Link href={`?${new URLSearchParams({ ...(filters.storeId ? { storeId: filters.storeId } : {}), person: p.id }).toString()}`} className="inline-block py-0.5 font-medium hover:underline">
                             {p.name}
                           </Link>
                         </td>
@@ -124,13 +124,13 @@ export default async function ActivityReportPage({ searchParams }: PageProps<"/h
                   {shown.map((r) => (
                     <tr key={r.id} className={cn("border-b align-top last:border-0", !r.done && r.overdue && "bg-red-50/40")}>
                       <td className="px-3 py-2.5">
-                        <Link href={`/stores/${r.store.id}/modules/${r.moduleType}`} className="font-medium hover:underline">
+                        <Link href={`/stores/${r.store.id}/modules/${r.moduleType}`} className="inline-block py-0.5 font-medium hover:underline">
                           <span className="mr-1 font-mono text-xs text-muted-foreground">{r.code}</span>
                           {r.displayName}
                         </Link>
                         {multiStore && (
                           <p className="text-xs">
-                            <Link href={`/stores/${r.store.id}?tab=tracker`} className="hover:underline">
+                            <Link href={`/stores/${r.store.id}?tab=tracker`} className="inline-block py-1 hover:underline">
                               {r.store.name}
                             </Link>{" "}
                             <span className="font-mono text-[11px] text-muted-foreground">

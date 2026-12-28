@@ -263,9 +263,9 @@ export function ModuleForm({
         <CardContent className="grid gap-4 sm:grid-cols-2">
           {!readOnly && (
             <div className="space-y-1.5">
-              <Label>Status</Label>
+              <Label htmlFor="step-status">Status</Label>
               <Select value={status} onValueChange={(v) => setStatus(v as ModuleStatus)} disabled={disabled}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="step-status" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
