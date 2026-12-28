@@ -185,8 +185,17 @@ export function reportProblem(err: unknown, context?: Record<string, unknown>, l
 }
 
 /**
+ * Node's own runtime warnings, such as "(node:8) ExperimentalWarning: …" or
+ * "(node:8) [DEP0040] DeprecationWarning: …". Node prints them with console.error, but they come from
+ * Node or a library, not from a breakdown in the app, so they are not sent to the monitor.
+ */
+export function isRuntimeWarning(message: string): boolean {
+  return /^\(node:\d+\) (?:\[[A-Z]+\d*\] )?[A-Za-z]*Warning: /.test(message);
+}
+
+/**
  * Also report what the app logs with console.error (errors it caught and logged itself, such as a
- * failed e-mail). Call once, from instrumentation.ts register().
+ * failed e-mail), except Node's runtime warnings. Call once, from instrumentation.ts register().
  */
 export function installConsoleHook(): void {
   const g = globalThis as unknown as { __tactickConsoleHook?: boolean };
@@ -199,6 +208,7 @@ export function installConsoleHook(): void {
       const err = args.find((a) => a instanceof Error);
       const rest = args.filter((a) => a !== err).map(toText).join(" ").slice(0, 1000);
       if (!err) {
+        if (typeof args[0] === "string" && isRuntimeWarning(args[0])) return;
         void sendToMonitor([{ message: args.map(toText).join(" ").slice(0, 2000), source: "console.error" }]);
         return;
       }
